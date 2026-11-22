@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "力扣笔记",
+    "description": "从力扣全部题库或 Hot 100 中选题，在页面里运行代码，并把题解整理成自己目录下的 Markdown 复习笔记。点击侧栏的笔记本图标打开。官方判题可选配置本机保存的 LeetCode Cookie；不配置时 JavaScript / Python3 可本地运行，但不判对错。AI 答疑使用 DSH 当前默认模型，只读取当前笔记；也可生成修改预览，确认后写入笔记。",
+    "detail": "docs/DETAIL.zh.md"
+  }
+}

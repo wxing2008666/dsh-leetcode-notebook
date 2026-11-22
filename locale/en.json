@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "LeetCode Notebook",
+    "description": "Practice the full LeetCode problem bank or Hot 100, run solutions, and keep editable Markdown review notes in a folder you choose. Open it from the notebook icon in the sidebar. Official judging uses an optional LeetCode cookie stored locally; without it, JavaScript and Python3 run locally without correctness judging. AI answers use your DSH default model and read only the selected note; it can also propose an edit that you review before writing.",
+    "detail": "docs/DETAIL.md"
+  }
+}

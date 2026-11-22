@@ -1,0 +1,67 @@
+{
+  "name": "dsh-leetcode-notebook",
+  "version": "0.1.0",
+  "description": "LeetCode practice bench and Markdown review notebook for DeepSeek Harness. Fetch the full problem bank or Hot 100, run code, and keep editable notes in a folder you own.",
+  "type": "module",
+  "main": "index.js",
+  "license": "MIT",
+  "author": "LeetCode Notebook contributors",
+  "homepage": "https://github.com/wxing2008666/dsh-leetcode-notebook#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/wxing2008666/dsh-leetcode-notebook.git"
+  },
+  "bugs": {
+    "url": "https://github.com/wxing2008666/dsh-leetcode-notebook/issues"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "leetcode",
+    "algorithms",
+    "practice",
+    "markdown",
+    "notes",
+    "hot100"
+  ],
+  "engines": {
+    "dsh": ">=0.2.0-rc.1 <0.3.0",
+    "node": ">=22"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "host",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md",
+    "CONTRIBUTING.md",
+    "SECURITY.md"
+  ],
+  "scripts": {
+    "test": "node scripts/smoke.mjs && node scripts/route-smoke.mjs && node scripts/ai-smoke.mjs && node scripts/official-smoke.mjs",
+    "check": "node --check index.js && node --check client.js && node --check host/config.mjs && node --check host/leetcode.mjs && node --check host/review.mjs && node --check host/runner.mjs && node --check host/ai.mjs && node --check host/routes.mjs",
+    "prepublishOnly": "node scripts/check-metadata.mjs && npm run check && npm test"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true
+    }
+  }
+}
