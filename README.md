@@ -35,6 +35,22 @@ A LeetCode practice bench and a Markdown review notebook for [DeepSeek Harness](
 plugin_manager install_bundle target=<this-directory>
 ```
 
+**从 npm 安装（发布后）：**
+
+```text
+plugin_manager install_bundle target=dsh-leetcode-notebook
+```
+
+**从 GitHub 安装：**
+
+```bash
+git clone https://github.com/wxing2008666/dsh-leetcode-notebook.git
+```
+
+然后在 DSH 的 **Plugins → Add plugin** 中选择克隆下来的目录。
+
+插件进入 [awesome-dsh-plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin) 目录后，也可以直接在 **插件市场** 搜索安装。
+
 ### 使用
 
 #### 1. 练习
@@ -211,16 +227,28 @@ scripts/smoke.mjs     Host 测试
 
 ### 发布到 GitHub / npm
 
-发布前请把 `package.json` 里的 `your-github-name` 替换成你的 GitHub 用户名。`npm run prepublishOnly` 会检查这个占位符。
+GitHub 仓库：
+
+```text
+https://github.com/wxing2008666/dsh-leetcode-notebook
+```
+
+发布 npm：
 
 ```bash
-git init
-git add .
-git commit -m "feat: initial LeetCode Notebook plugin"
-git branch -M main
-git remote add origin https://github.com/<you>/dsh-leetcode-notebook.git
-git push -u origin main
+npm login
+npm run check
+npm test
+npm publish --access public
 ```
+
+`prepublishOnly` 会再跑一次语法、单测和仓库元数据检查。
+
+上架插件市场：市场目录来自
+[awesome-dsh-plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin)，
+到该仓库按格式添加一条插件记录并提 PR；合并后
+[awesome-dsh-plugin.com](https://awesome-dsh-plugin.com) 和 DSH 插件市场会自动收录。
+不要向 `dsh-market/dsh-market` 仓库提交插件条目。
 
 仓库已经包含 MIT License、Issue 模板、GitHub Actions（Node 22 语法/单测/打包检查）。
 
@@ -260,7 +288,20 @@ The cookie is stored locally at `~/.dsh/dsh-leetcode-notebook/config.json`; the 
 
 ### Publish
 
-Replace `your-github-name` in `package.json` before publishing. The repository includes an MIT license, issue templates, and a GitHub Actions workflow that runs syntax checks, Host smoke tests, and a package dry run.
+```bash
+npm login
+npm run check
+npm test
+npm publish --access public
+```
+
+The npm package is `dsh-leetcode-notebook`. To list it in the DSH plugin market, add one entry to the curated
+[awesome-dsh-plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin) catalog and open a PR there; the
+[dshmarket](https://github.com/dsh-market/dsh-market) app reads that catalog. Do not submit plugin entries to the
+market app repository.
+
+The repository includes an MIT license, issue templates, and a GitHub Actions workflow that runs syntax checks,
+Host smoke tests, and a package dry run.
 
 ### License
 
