@@ -147,6 +147,9 @@ window.__ModuleLoader__.load({
   aiEditFailed: "AI 修改失败",
   frontmatterTitle: "笔记格式不完整",
   frontmatterHint: "缺少 YAML frontmatter，分类、难度和 Hot 100 可能无法正确筛选。可以一键补全，或让 AI 补全。",
+  missingInfoTitle: "缺少题目信息",
+  missingInfoHint: "无法从 frontmatter、旧 metadata、H1 标题或文件名中确定题目标题。请手动编辑补全，或提供题号/题目名称让 AI 补全。",
+  missingInfoAiPrompt: "这篇笔记缺少题目标题或题号。请根据正文、旧 metadata 或文件名推断；如果无法可靠推断，请不要编造，要求我提供题号或题目名称。",
   legacyTitle: "检测到旧格式元数据",
   legacyHint: "frontmatter 前面还留着旧的 title/date/tags/categories 块。清理后会只保留新的 frontmatter，正文和代码不动。",
   cleanLegacy: "清理旧格式",
@@ -364,6 +367,9 @@ window.__ModuleLoader__.load({
   aiEditFailed: "AI edit failed",
   frontmatterTitle: "Incomplete note format",
   frontmatterHint: "This note has no YAML frontmatter, so category, difficulty, and Hot 100 filtering may be incomplete. Fill it in automatically or with AI.",
+  missingInfoTitle: "Missing problem information",
+  missingInfoHint: "The title cannot be determined from frontmatter, legacy metadata, the H1 heading, or the filename. Edit it manually, or provide a problem id/name for AI.",
+  missingInfoAiPrompt: "This note is missing a problem title or id. Infer it from the body, legacy metadata, or filename; if you cannot infer it reliably, do not invent one; ask me for the problem id or title.",
   legacyTitle: "Legacy metadata found",
   legacyHint: "An old title/date/tags/categories block remains before the frontmatter. Cleaning keeps the new frontmatter and leaves the body and code untouched.",
   cleanLegacy: "Clean legacy format",
@@ -2215,6 +2221,7 @@ window.__ModuleLoader__.load({
       const [copied, setCopied] = useState(false);
       const [fixing, setFixing] = useState(false);
       const legacyFormat = note.hasLegacyMetadata === true;
+      const missingInfo = note.needsInfo === true;
       const needsFormat = note.hasFrontmatter === false || legacyFormat;
       const fixFormat = async () => {
         if (fixing || !onNormalize) return;
@@ -2265,6 +2272,20 @@ window.__ModuleLoader__.load({
         ),
         h('div', { className: 'ln-note-path' }, `${i18n.t('notePath')}：${note.name}`),
         note.parseError ? h('div', { className: 'ln-warn', style: { marginTop: '8px' } }, note.parseError) : null,
+        missingInfo
+          ? h(
+              'div',
+              { className: 'ln-format-banner' },
+              h('h3', null, i18n.t('missingInfoTitle')),
+              h('p', null, i18n.t('missingInfoHint')),
+              h(
+                'div',
+                { className: 'ln-format-actions' },
+                h(Btn, { variant: 'primary', onClick: onEdit }, i18n.t('edit')),
+                aiAvailable ? h(Btn, { onClick: () => onFixWithAi(i18n.t('missingInfoAiPrompt')), icon: h(SparkIcon) }, i18n.t('fixWithAi')) : null,
+              ),
+            )
+          : null,
         needsFormat
           ? h(
               'div',
@@ -2279,7 +2300,7 @@ window.__ModuleLoader__.load({
                   { variant: 'primary', onClick: fixFormat, disabled: fixing },
                   fixing ? i18n.t('fixingFrontmatter') : legacyFormat ? i18n.t('cleanLegacy') : i18n.t('fixFrontmatter'),
                 ),
-                aiAvailable ? h(Btn, { onClick: onFixWithAi, icon: h(SparkIcon) }, i18n.t('fixWithAi')) : null,
+                aiAvailable ? h(Btn, { onClick: () => onFixWithAi(i18n.t('frontmatterAiPrompt')), icon: h(SparkIcon) }, i18n.t('fixWithAi')) : null,
                 h(Btn, { variant: 'ghost', onClick: () => setFormatOpen(true) }, i18n.t('viewFormat')),
               ),
             )
@@ -2402,7 +2423,7 @@ window.__ModuleLoader__.load({
               method: 'POST',
               body: {
                 question,
-                note: { title: note?.title || '', content },
+                note: { name: note?.name || '', title: note?.title || '', content },
               },
             });
             setProposal({
@@ -3076,8 +3097,8 @@ window.__ModuleLoader__.load({
                         setAiOpen(true);
                       }
                     },
-                    onFixWithAi: () => {
-                      setAiSeed(i18n.t('frontmatterAiPrompt'));
+                    onFixWithAi: (prompt) => {
+                      setAiSeed(prompt || i18n.t('frontmatterAiPrompt'));
                       setAiOpen(true);
                     },
                     aiOpen,

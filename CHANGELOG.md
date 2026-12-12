@@ -1,10 +1,17 @@
 # Changelog
 
+## 0.1.4 — 2026-12-12
+
+- Repair recovers `title`, `id`, `categories`, `difficulty`, and `hot100` from legacy metadata blocks, including notes with no markdown heading.
+- Title and id fall back through frontmatter, legacy metadata, H1, and filename; if none can provide a title, the note prompts for one instead of showing `note`.
+- Repair fills missing canonical fields and generates the H1 title plus the difficulty/category/Hot 100 hint line, while preserving an existing heading and hint.
+- Legacy Chinese field names such as `题目：` and `题号：` are recognized.
+- Format cleanup is available from the format banner for both missing frontmatter and leftover legacy metadata.
+
 ## 0.1.3 — 2026-12-12
 
 - Existing frontmatter categories ending in `[]` are cleaned, not only newly set categories.
-- A leftover legacy metadata block before the first heading is detected and removed when the format is repaired; the body and code are preserved.
-- Legacy metadata cleanup is available from the format banner.
+- A leftover legacy metadata block is detected and removed when the format is repaired; the body and code are preserved.
 
 ## 0.1.2 — 2026-12-12
 

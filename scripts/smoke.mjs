@@ -254,6 +254,8 @@ try {
     '',
     '# 100. 相同的树',
     '',
+    '> 难度：简单 ｜ 分类：二叉树 ｜ Hot 100：是',
+    '',
     '## 解题方法',
     '',
     '### 方法一',
@@ -264,7 +266,65 @@ try {
   const cleaned = applyEditOperations(withLegacyBlock, [{ op: 'set_method_idea', method: 1, value: '用递归。' }], '补全思路');
   ok(!cleaned.includes('广度优先搜索[]') && cleaned.includes('广度优先搜索'), 'category brackets are cleaned in frontmatter');
   ok(!cleaned.includes('date: 2025-04-24') && !cleaned.includes('title: 相同的树\n\ndate'), 'legacy metadata block is removed');
-  ok(cleaned.includes('# 100. 相同的树') && cleaned.includes('**思路**：用递归。'), 'body is preserved after metadata cleanup');
+  ok(cleaned.includes('# 100. 相同的树') && cleaned.includes('> 难度：简单 ｜ 分类：二叉树 ｜ Hot 100：是'), 'heading and metadata hint are preserved');
+  ok(cleaned.includes('**思路**：用递归。'), 'body is preserved after metadata cleanup');
+
+  const badGenerated = [
+    '---',
+    'title: "note"',
+    'difficulty: "未标注"',
+    'categories: []',
+    'tags: 数据结构与算法-leetcode',
+    'hot100: false',
+    '---',
+    '',
+    'title: 对称二叉树',
+    '',
+    'date: 2025-04-24',
+    '',
+    'tags:',
+    '',
+    '- 二叉树',
+    '',
+    'categories:',
+    '',
+    '- 数据结构与算法',
+    '',
+    '------',
+    '',
+    '给你一个二叉树的根节点 root，检查它是否轴对称。',
+    '',
+    '------',
+    '',
+    '**方法一：递归**：',
+  ].join('\n');
+  const repaired = applyEditOperations(badGenerated, [{ op: 'set_id', value: '101' }], '补充题号', '101对称二叉树.md');
+  ok(repaired.includes('id: "101"') && repaired.includes('title: "对称二叉树"'), 'legacy title repairs a bad generated title');
+  ok(repaired.includes('categories:\n  - 二叉树') && !repaired.includes('- 数据结构与算法'), 'legacy tags become categories and old metadata is removed');
+  ok(repaired.includes('# 101. 对称二叉树') && repaired.includes('> 难度：未标注 ｜ 分类：二叉树 ｜ Hot 100：否'), 'missing heading and metadata hint are generated');
+  ok(repaired.includes('给你一个二叉树的根节点 root') && !repaired.includes('date: 2025-04-24'), 'description remains and legacy metadata is gone');
+
+  const idOnly = parseNote('正文内容。', '101.md');
+  ok(idOnly.id === '101' && idOnly.title === '' && idOnly.needsInfo === true, 'id-only filename still asks for a title');
+
+  const filenameTitle = parseNote('正文内容。', '对称二叉树.md');
+  ok(filenameTitle.title === '对称二叉树' && filenameTitle.needsInfo === false, 'filename provides a title fallback');
+
+  const chineseLegacy = parseNote('题号：104\n题目：二叉树的最大深度\n难度：简单\n', 'note.md');
+  ok(chineseLegacy.id === '104' && chineseLegacy.title === '二叉树的最大深度', 'legacy metadata accepts Chinese field names');
+
+  const filenameRepair = applyEditOperations(
+    '---\ntitle: "note"\ncategories: []\n---\n\n给你一棵二叉树。\n',
+    [{ op: 'set_title', value: '对称二叉树' }],
+    '补全',
+    '101对称二叉树.md',
+  );
+  ok(filenameRepair.includes('id: "101"') && filenameRepair.includes('title: "对称二叉树"'), 'filename repairs missing id and placeholder title');
+  ok(filenameRepair.includes('# 101. 对称二叉树') && filenameRepair.includes('> 难度：未标注'), 'filename repair also builds heading and hint');
+
+  const sparse = applyEditOperations('---\ntitle: "两数之和"\n---\n\n## 解题方法\n\n### 方法一\n', [{ op: 'set_title', value: '两数之和' }], '补全');
+  ok(sparse.includes('tags: 数据结构与算法-leetcode') && sparse.includes('difficulty: "未标注"'), 'sparse frontmatter gains canonical fields');
+  ok(sparse.includes('categories:\n  - 未分类') && sparse.includes('hot100: false'), 'sparse frontmatter gains categories and hot100');
 
   let fullRejected = false;
   try {

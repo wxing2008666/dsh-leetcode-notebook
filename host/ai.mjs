@@ -226,7 +226,7 @@ export async function proposeEdit(ctx, request = {}) {
     4000,
   );
   const parsed = parseEditResponse(result.text);
-  const edited = applyEditOperations(content, parsed.operations, instruction);
+  const edited = applyEditOperations(content, parsed.operations, instruction, note.name || 'note.md');
   return {
     ok: true,
     content: edited,

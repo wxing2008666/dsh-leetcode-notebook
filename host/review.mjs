@@ -213,10 +213,95 @@ function unique(values) {
   return out;
 }
 
+/**
+ * Parse the old note shape that starts with a bare YAML-ish block:
+ *
+ *   title: 对称二叉树
+ *   date: 2025-04-24
+ *   tags:
+ *   - 二叉树
+ *   ------
+ *
+ * This block may appear before the first heading, or with no heading at all.
+ * `end` is the byte offset just after the last metadata line/delimiter, so the
+ * caller can remove only that block and leave the description untouched.
+ */
+const LEGACY_KEY_ALIASES = {
+  title: 'title',
+  题目: 'title',
+  题目名称: 'title',
+  name: 'title',
+  id: 'id',
+  题号: 'id',
+  number: 'id',
+  tags: 'tags',
+  标签: 'tags',
+  topics: 'tags',
+  categories: 'categories',
+  category: 'categories',
+  分类: 'categories',
+  题目分类: 'categories',
+  difficulty: 'difficulty',
+  难度: 'difficulty',
+  hot100: 'hot100',
+  'hot 100': 'hot100',
+  source: 'source',
+  来源: 'source',
+  链接: 'source',
+  url: 'source',
+  slug: 'slug',
+  date: 'date',
+  日期: 'date',
+};
+
+function parseLegacyMetadata(body) {
+  const text = normalizeNewlines(body);
+  const lines = text.split('\n');
+  const data = {};
+  let current = '';
+  let offset = 0;
+  let end = 0;
+  let found = false;
+  for (const line of lines) {
+    offset += line.length + 1;
+    const trimmed = line.trim();
+    if (trimmed === '') {
+      if (found) end = offset;
+      continue;
+    }
+    if (/^-{3,}[ \t]*$/.test(trimmed)) {
+      end = offset;
+      break;
+    }
+    const item = /^\s*-\s+(.*)$/.exec(line);
+    if (item && current) {
+      if (!Array.isArray(data[current])) data[current] = [];
+      data[current].push(unquote(item[1]));
+      found = true;
+      end = offset;
+      continue;
+    }
+    const field = /^([^:：]+)\s*[:：]\s*(.*)$/.exec(line);
+    if (!field) break;
+    current = LEGACY_KEY_ALIASES[field[1].trim().toLowerCase()] || LEGACY_KEY_ALIASES[field[1].trim()];
+    if (!current) return null;
+    data[current] = field[2] === '' ? [] : unquote(field[2]);
+    found = true;
+    end = offset;
+  }
+  if (!found) return null;
+  return { data, end };
+}
+
+function isPlaceholderTitle(value) {
+  return /^(?:note|untitled|未命名(?:笔记)?)$/i.test(String(value || '').trim());
+}
+
 function parseTitle(body, frontmatter, fileName) {
   let id = frontmatter.id === undefined ? '' : String(frontmatter.id).trim();
   let title = frontmatter.title === undefined ? '' : String(frontmatter.title).trim();
-  const heading = /^#\s+(.+?)\s*$/m.exec(body);
+  if (isPlaceholderTitle(title)) title = '';
+  const heading = /^#\s+(.+?)[ \t]*$/m.exec(body);
   if (heading) {
     let text = heading[1].trim();
     const numbered = /^(\d+)\s*(?:[.、:：-]\s*|\s+)(.+)$/.exec(text);
@@ -224,7 +309,7 @@ function parseTitle(body, frontmatter, fileName) {
       if (!id) id = numbered[1];
       text = numbered[2].trim();
     }
-    if (!title) title = text;
+    if (!title && !isPlaceholderTitle(text)) title = text;
   }
   if (!title && title !== '') title = unquote(title);
   const numberedTitle = /^(\d+)\s*[.、:：-]\s*(.+)$/.exec(title);
@@ -232,9 +317,14 @@ function parseTitle(body, frontmatter, fileName) {
     if (!id) id = numberedTitle[1];
     title = numberedTitle[2].trim();
   }
-  if (!title) {
-    title = basename(fileName || '未命名笔记', extname(fileName || '')).replace(/^\d+[-_.、\s]*/, '');
+  const baseName = basename(fileName || '未命名笔记', extname(fileName || '')).replace(/^leetcode[\s_-]*/i, '');
+  const fileMatch = /^(\d+)[\s._-]*(.*)$/.exec(baseName);
+  if (fileMatch) {
+    if (!id) id = fileMatch[1];
+    if (!title && fileMatch[2].trim()) title = fileMatch[2].trim();
   }
+  if (!title && !isPlaceholderTitle(baseName)) title = baseName.replace(/^\d+[\s._-]*/, '').trim();
+  if (isPlaceholderTitle(title)) title = '';
   return { id, title };
 }
 
@@ -262,19 +352,29 @@ export function parseNote(source, fileName = 'note.md') {
   const raw = normalizeNewlines(stripBom(source));
   const { data, body } = parseFrontmatter(raw);
   const sections = splitSections(body);
-  const { id, title } = parseTitle(body, data, fileName);
+  const legacy = parseLegacyMetadata(body);
+  const parsed = parseTitle(body, data, fileName);
+  const legacyTitle = legacy?.data?.title ? String(legacy.data.title).trim() : '';
+  const frontmatterTitle = data.title === undefined ? '' : String(data.title).trim();
+  const id = String(data.id ?? legacy?.data?.id ?? parsed.id ?? '').trim();
+  const title = frontmatterTitle && !isPlaceholderTitle(frontmatterTitle) ? frontmatterTitle : legacyTitle || parsed.title;
 
   const metaLine = parseMetaLines(body);
+  const legacyTags = legacy?.data?.tags ?? legacy?.data?.categories ?? [];
   const categories = unique([
     ...splitList(data.categories ?? data.category ?? []),
     ...splitList(metaLine.categories || []),
+    ...splitList(legacyTags),
   ]);
-  const difficulty = normalizeDifficulty(data.difficulty || metaLine.difficulty || '未标注');
+  const difficulty = normalizeDifficulty(data.difficulty || metaLine.difficulty || legacy?.data?.difficulty || '未标注');
   const hot100 =
     data.hot100 === true ||
     data.hot100 === 'true' ||
     data.hot100 === '是' ||
-    metaLine.hot100 === true;
+    metaLine.hot100 === true ||
+    legacy?.data?.hot100 === true ||
+    legacy?.data?.hot100 === 'true' ||
+    legacy?.data?.hot100 === '是';
 
   const ideaSection = findSection(sections, ['解题思路', '思路']);
   const methodSection = findSection(sections, ['解题方法', '解法']);
@@ -316,7 +416,7 @@ export function parseNote(source, fileName = 'note.md') {
   return {
     name: fileName,
     id,
-    title: title || basename(fileName, extname(fileName)),
+    title: title || '',
     slug: typeof data.slug === 'string' ? data.slug : '',
     difficulty,
     categories,
@@ -331,6 +431,8 @@ export function parseNote(source, fileName = 'note.md') {
     source: typeof data.source === 'string' ? data.source : '',
     hasFrontmatter: Boolean(frontmatterSpan(raw)),
     hasLegacyMetadata: Boolean(legacyMetadataPrefix(raw)),
+    needsInfo: !title,
+    missingId: !id,
     raw,
   };
 }
@@ -527,7 +629,7 @@ export function saveReviewNote(reviewDir, name, content) {
 
 export function normalizeReviewNote(reviewDir, name) {
   const current = readReviewNote(reviewDir, name);
-  const next = ensureFrontmatter(current.content);
+  const next = ensureFrontmatter(current.content, name);
   if (next === current.content) return { ...current, changed: false };
   const saved = saveReviewNote(reviewDir, name, next);
   return { ...saved, changed: true };
@@ -574,6 +676,8 @@ function summaryOf(note, name, mtime = 0) {
     parseError: note.parseError || '',
     hasFrontmatter: note.hasFrontmatter === true,
     hasLegacyMetadata: note.hasLegacyMetadata === true,
+    needsInfo: note.needsInfo === true,
+    missingId: note.missingId === true,
   };
 }
 
@@ -826,33 +930,17 @@ function legacyMetadataPrefix(text) {
   const span = frontmatterSpan(text);
   if (!span) return '';
   const body = text.slice(span.close);
-  const heading = /^#\s+/m.exec(body);
-  if (!heading) return '';
-  const prefix = body.slice(0, heading.index);
-  if (!/^(?:id|title|date|tags|categories|difficulty|hot100|source|slug)\s*:/m.test(prefix)) return '';
-  return prefix;
+  const legacy = parseLegacyMetadata(body);
+  return legacy ? body.slice(0, legacy.end) : '';
 }
 
 function stripLegacyMetadataPrefix(text) {
   const span = frontmatterSpan(text);
   if (!span) return text;
   const body = text.slice(span.close);
-  const heading = /^#\s+/m.exec(body);
-  if (!heading) return text;
-  const prefix = body.slice(0, heading.index);
-  if (!/^(?:id|title|date|tags|categories|difficulty|hot100|source|slug)\s*:/m.test(prefix)) return text;
-  const delimiter = /^-{3,}\s*$/m.exec(prefix);
-  let cut = 0;
-  if (delimiter) {
-    cut = delimiter.index + delimiter[0].length;
-  } else {
-    const onlyMetadata = prefix
-      .split('\n')
-      .every((line) => line.trim() === '' || /^(?:[A-Za-z0-9_-]+)\s*:/.test(line) || /^\s*-\s+/.test(line));
-    if (!onlyMetadata) return text;
-    cut = prefix.length;
-  }
-  const rest = body.slice(cut).replace(/^\s+/, '');
+  const legacy = parseLegacyMetadata(body);
+  if (!legacy) return text;
+  const rest = body.slice(legacy.end).replace(/^\s+/, '');
   return `${text.slice(0, span.close)}\n\n${rest}`;
 }
 
@@ -862,9 +950,77 @@ function stripLegacyMetadataPrefix(text) {
  * Before patching a frontmatter field, materialize the metadata that the
  * parser already found instead of rejecting the edit.
  */
-function ensureFrontmatter(text) {
-  if (frontmatterSpan(text)) return stripLegacyMetadataPrefix(cleanFrontmatterCategories(text));
-  const note = parseNote(text, 'note.md');
+function ensureCanonicalFields(text) {
+  const { data } = parseFrontmatter(text);
+  let current = text;
+  if (!Object.prototype.hasOwnProperty.call(data, 'tags')) {
+    current = patchFrontmatterField(current, 'tags', '数据结构与算法-leetcode');
+  }
+  if (!Object.prototype.hasOwnProperty.call(data, 'difficulty')) {
+    current = patchFrontmatterField(current, 'difficulty', yamlString('未标注'));
+  }
+  if (!Object.prototype.hasOwnProperty.call(data, 'categories')) {
+    current = patchFrontmatterList(current, 'categories', ['未分类']);
+  }
+  if (!Object.prototype.hasOwnProperty.call(data, 'hot100')) {
+    current = patchFrontmatterField(current, 'hot100', 'false');
+  }
+  if (!Object.prototype.hasOwnProperty.call(data, 'updatedAt')) {
+    current = patchFrontmatterField(current, 'updatedAt', yamlString(new Date().toISOString()));
+  }
+  return current;
+}
+
+function ensureStandardHeader(text, fileName) {
+  const span = frontmatterSpan(text);
+  if (!span) return text;
+  const note = parseNote(text, fileName);
+  if (!note.title) return text;
+  let body = text.slice(span.close);
+  let heading = /^#\s+(.+?)[ \t]*$/m.exec(body);
+  let addedHeading = false;
+  if (!heading) {
+    const line = `# ${note.id ? `${note.id}. ` : ''}${note.title}`;
+    body = `${line}\n\n${body.replace(/^\s+/, '')}`;
+    heading = /^#\s+(.+?)[ \t]*$/m.exec(body);
+    addedHeading = true;
+  } else if (isPlaceholderTitle(heading[1])) {
+    const line = `# ${note.id ? `${note.id}. ` : ''}${note.title}`;
+    body = `${body.slice(0, heading.index)}${line}${body.slice(heading.index + heading[0].length)}`;
+    heading = /^#\s+(.+?)[ \t]*$/m.exec(body);
+  }
+  if (!heading) return `${text.slice(0, span.close)}${body}`;
+  const afterHeading = body.slice(heading.index + heading[0].length);
+  const near = afterHeading.split('\n').slice(0, 12).join('\n');
+  const hasQuote = /^\s*>\s*(?:难度|难易程度|difficulty)\s*[:：]/im.test(near);
+  if (!hasQuote) {
+    const categories = note.categories.map(cleanCategory).filter(Boolean);
+    const quote = `> 难度：${note.difficulty || '未标注'} ｜ 分类：${categories.length > 0 ? categories.join('、') : '未分类'} ｜ Hot 100：${note.hot100 ? '是' : '否'}`;
+    const insertAt = heading.index + heading[0].length;
+    body = `${body.slice(0, insertAt)}\n\n${quote}${body.slice(insertAt)}`;
+  }
+  return `${text.slice(0, span.close)}${addedHeading ? '\n\n' : ''}${body}`;
+}
+
+function ensureFrontmatter(text, fileName = 'note.md') {
+  if (frontmatterSpan(text)) {
+    const span = frontmatterSpan(text);
+    const legacy = parseLegacyMetadata(text.slice(span.close));
+    let current = legacy ? mergeLegacyFrontmatter(text, legacy) : text;
+    current = cleanFrontmatterCategories(current);
+    current = stripLegacyMetadataPrefix(current);
+    const data = parseFrontmatter(current).data;
+    const note = parseNote(current, fileName);
+    if (note.title && (!data.title || isPlaceholderTitle(data.title))) {
+      current = patchFrontmatterField(current, 'title', yamlString(note.title));
+    }
+    if (note.id && data.id === undefined) {
+      current = patchFrontmatterField(current, 'id', yamlString(note.id));
+    }
+    current = ensureCanonicalFields(current);
+    return ensureStandardHeader(current, fileName);
+  }
+  const note = parseNote(text, fileName);
   const lines = ['---'];
   if (note.id) lines.push(`id: ${yamlString(note.id)}`);
   if (note.title) lines.push(`title: ${yamlString(note.title)}`);
@@ -881,14 +1037,14 @@ function ensureFrontmatter(text) {
   lines.push(`updatedAt: ${yamlString(note.updatedAt || new Date().toISOString())}`);
   if (note.source) lines.push(`source: ${yamlString(note.source)}`);
   lines.push('---', '');
-  return stripLegacyMetadataPrefix(`${lines.join('\n')}\n${text}`);
+  const rebuilt = stripLegacyMetadataPrefix(`${lines.join('\n')}\n${text}`);
+  return ensureStandardHeader(rebuilt, fileName);
 }
 
-function replaceFrontmatterField(text, key, value) {
-  const current = ensureFrontmatter(text);
-  const span = frontmatterSpan(current);
+function patchFrontmatterField(text, key, value) {
+  const span = frontmatterSpan(text);
   if (!span) throw new Error('笔记缺少 frontmatter，无法修改字段');
-  const fm = current.slice(span.start, span.end);
+  const fm = text.slice(span.start, span.end);
   const pattern = new RegExp(`^${key}\\s*:.*$`, 'm');
   let next;
   if (pattern.test(fm)) {
@@ -899,20 +1055,54 @@ function replaceFrontmatterField(text, key, value) {
   } else {
     next = `${fm.replace(/\s*$/, '')}\n${key}: ${value}`;
   }
-  return `${current.slice(0, span.start)}${next}${current.slice(span.end)}`;
+  return `${text.slice(0, span.start)}${next}${text.slice(span.end)}`;
 }
 
-function replaceFrontmatterList(text, key, values) {
+function mergeLegacyFrontmatter(text, legacy) {
+  const { data } = parseFrontmatter(text);
+  let current = text;
+  const legacyTitle = legacy?.data?.title ? String(legacy.data.title).trim() : '';
+  const currentTitle = data.title === undefined ? '' : String(data.title).trim();
+  if (legacyTitle && (!currentTitle || currentTitle === 'note')) {
+    current = patchFrontmatterField(current, 'title', yamlString(legacyTitle));
+  }
+  const legacyTags = splitList(legacy?.data?.tags ?? legacy?.data?.categories ?? []);
+  const currentCategories = splitList(data.categories ?? data.category ?? []);
+  if (legacyTags.length > 0 && currentCategories.length === 0) {
+    current = patchFrontmatterList(current, 'categories', legacyTags.map(cleanCategory).filter(Boolean));
+  }
+  if (data.id === undefined && legacy?.data?.id !== undefined) {
+    current = patchFrontmatterField(current, 'id', yamlString(legacy.data.id));
+  }
+  if ((!data.difficulty || data.difficulty === '未标注') && legacy?.data?.difficulty) {
+    current = patchFrontmatterField(current, 'difficulty', yamlString(normalizeDifficulty(legacy.data.difficulty)));
+  }
+  if (data.hot100 !== true && (legacy?.data?.hot100 === true || legacy?.data?.hot100 === 'true' || legacy?.data?.hot100 === '是')) {
+    current = patchFrontmatterField(current, 'hot100', 'true');
+  }
+  return current;
+}
+
+function replaceFrontmatterField(text, key, value) {
   const current = ensureFrontmatter(text);
-  const span = frontmatterSpan(current);
+  return patchFrontmatterField(current, key, value);
+}
+
+function patchFrontmatterList(text, key, values) {
+  const span = frontmatterSpan(text);
   if (!span) throw new Error('笔记缺少 frontmatter，无法修改字段');
-  const fm = current.slice(span.start, span.end);
-  const pattern = new RegExp(`^${key}\\s*:\\s*(?:\\n[ \\t]+-.*)*`, 'm');
+  const fm = text.slice(span.start, span.end);
+  const pattern = new RegExp(`^${key}\\s*:\\s*(?:\\[\\])?(?:\\n[ \\t]+-.*)*`, 'm');
   const block = [`${key}:`, ...values.map((value) => `  - ${value}`)].join('\n');
   let next;
   if (pattern.test(fm)) next = fm.replace(pattern, block);
   else next = `${fm.replace(/\s*$/, '')}\n${block}`;
-  return `${current.slice(0, span.start)}${next}${current.slice(span.end)}`;
+  return `${text.slice(0, span.start)}${next}${text.slice(span.end)}`;
+}
+
+function replaceFrontmatterList(text, key, values) {
+  const current = ensureFrontmatter(text);
+  return patchFrontmatterList(current, key, values);
 }
 
 function replaceQuoteField(text, label, value) {
@@ -1014,11 +1204,11 @@ const EDIT_OPS = new Set([
   'replace_whole_note',
 ]);
 
-export function applyEditOperations(content, operations, instruction = '') {
+export function applyEditOperations(content, operations, instruction = '', fileName = 'note.md') {
   if (!Array.isArray(operations) || operations.length === 0 || operations.length > 20) {
     throw new Error('AI 没有返回有效的局部修改操作');
   }
-  let text = ensureFrontmatter(normalizeNewlines(stripBom(content)));
+  let text = ensureFrontmatter(normalizeNewlines(stripBom(content)), fileName);
   for (const operation of operations) {
     if (!operation || !EDIT_OPS.has(operation.op)) throw new Error(`不支持的修改操作：${operation?.op || 'unknown'}`);
     switch (operation.op) {
