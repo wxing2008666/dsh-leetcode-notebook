@@ -2,7 +2,8 @@
 
 复习题库就是普通 Markdown 文件。插件生成的文件带一小段 YAML front matter，
 但解析器并不要求它：旧的、手写的、从别处复制来的笔记只要包含标题和几个正文段落，
-也能直接显示。
+也能直接显示。打开没有 front matter 的笔记时，页面会提示补全格式，可以一键迁移，
+也可以让 AI 补全或查看标准模板。
 
 The review bank is plain Markdown. Generated notes include a small YAML front
 matter, but the parser is deliberately forgiving: copied or hand-written notes

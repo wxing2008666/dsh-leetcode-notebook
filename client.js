@@ -145,10 +145,22 @@ window.__ModuleLoader__.load({
   aiEditApplying: "应用中…",
   aiEditApplied: "已写入笔记",
   aiEditFailed: "AI 修改失败",
+  frontmatterTitle: "笔记格式不完整",
+  frontmatterHint: "缺少 YAML frontmatter，分类、难度和 Hot 100 可能无法正确筛选。可以一键补全，或让 AI 补全。",
+  fixFrontmatter: "一键补全格式",
+  fixingFrontmatter: "补全中…",
+  fixWithAi: "让 AI 补全",
+  viewFormat: "查看标准格式",
+  formatTemplateTitle: "标准 frontmatter 格式",
+  copyTemplate: "复制模板",
+  copied: "已复制",
+  frontmatterFixed: "已补全笔记格式",
+  frontmatterAiPrompt: "这篇笔记缺少 YAML frontmatter。请根据标题和正文中的难度、分类、Hot 100 信息补全 frontmatter，保留 id、title、slug、difficulty、categories、tags、hot100、source 字段；不要改动正文和代码。",
   aiEditQuickFill: "补全思路和复杂度",
   aiEditQuickTidy: "整理上面的讨论进笔记",
   aiEditOperations: "只修改以下部分",
   aiEditSummary: "说明",
+  opSetId: "题号",
   opSetTitle: "标题",
   opSetDifficulty: "难度",
   opSetCategories: "分类",
@@ -347,10 +359,22 @@ window.__ModuleLoader__.load({
   aiEditApplying: "Applying…",
   aiEditApplied: "Note updated",
   aiEditFailed: "AI edit failed",
+  frontmatterTitle: "Incomplete note format",
+  frontmatterHint: "This note has no YAML frontmatter, so category, difficulty, and Hot 100 filtering may be incomplete. Fill it in automatically or with AI.",
+  fixFrontmatter: "Fill in format",
+  fixingFrontmatter: "Filling in…",
+  fixWithAi: "Fix with AI",
+  viewFormat: "View standard format",
+  formatTemplateTitle: "Standard frontmatter format",
+  copyTemplate: "Copy template",
+  copied: "Copied",
+  frontmatterFixed: "Note format filled in",
+  frontmatterAiPrompt: "This note lacks YAML frontmatter. Infer the difficulty, categories, and Hot 100 flag from the heading and body, then add frontmatter with id, title, slug, difficulty, categories, tags, hot100, and source. Do not change the body or code.",
   aiEditQuickFill: "Fill approach + complexity",
   aiEditQuickTidy: "Tidy the discussion into the note",
   aiEditOperations: "Only these parts will change",
   aiEditSummary: "Summary",
+  opSetId: "Problem ID",
   opSetTitle: "Title",
   opSetDifficulty: "Difficulty",
   opSetCategories: "Categories",
@@ -638,6 +662,22 @@ window.__ModuleLoader__.load({
         return String(value);
       }
     }
+
+    const FRONTMATTER_TEMPLATE = [
+      '---',
+      'id: "1"',
+      'title: "两数之和"',
+      'slug: "two-sum"',
+      'difficulty: "简单"',
+      'categories:',
+      '  - 数组',
+      '  - 哈希表',
+      'tags: 数据结构与算法-leetcode',
+      'hot100: true',
+      'updatedAt: "2026-12-12T00:00:00.000Z"',
+      'source: "https://leetcode.cn/problems/two-sum/"',
+      '---',
+    ].join('\n');
 
     function stringify(value) {
       if (value === undefined) return '';
@@ -975,6 +1015,11 @@ window.__ModuleLoader__.load({
 .ln-runbar .ln-runbar-spacer{flex:1}
 .ln-hint{font-size:11.5px;line-height:1.5;color:var(--dsw-alias-label-secondary)}
 .ln-warn{font-size:11.5px;line-height:1.5;color:var(--dsw-alias-state-warn-primary)}
+.ln-format-banner{border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1);border-radius:10px;padding:12px 14px;margin:10px 0 16px}
+.ln-format-banner h3{margin:0 0 6px;font-size:12.5px;color:var(--dsw-alias-label-primary)}
+.ln-format-banner p{margin:0 0 10px;font-size:11.5px;line-height:1.55;color:var(--dsw-alias-label-secondary)}
+.ln-format-actions{display:flex;gap:8px;flex-wrap:wrap}
+.ln-format-code{margin:0;padding:12px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-base);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px;line-height:1.55;white-space:pre-wrap;overflow:auto;max-height:45vh}
 .ln-error{font-size:12px;line-height:1.55;color:var(--dsw-alias-state-error-primary);white-space:pre-wrap;overflow-wrap:break-word}
 .ln-success{color:var(--dsw-alias-state-success-primary)}
 .ln-fail{color:var(--dsw-alias-state-error-primary)}
@@ -2158,8 +2203,30 @@ window.__ModuleLoader__.load({
     }
 
     function NoteViewer(props) {
-      const { note, content, i18n, onEdit, onDelete, onToggleAi, aiOpen, aiAvailable } = props;
+      const { note, content, i18n, onEdit, onDelete, onToggleAi, onNormalize, onFixWithAi, aiOpen, aiAvailable } = props;
       const key = difficultyKey(note.difficulty);
+      const [formatOpen, setFormatOpen] = useState(false);
+      const [copied, setCopied] = useState(false);
+      const [fixing, setFixing] = useState(false);
+      const needsFormat = note.hasFrontmatter === false;
+      const fixFormat = async () => {
+        if (fixing || !onNormalize) return;
+        setFixing(true);
+        try {
+          await onNormalize();
+        } finally {
+          setFixing(false);
+        }
+      };
+      const copyTemplate = async () => {
+        try {
+          await navigator.clipboard.writeText(FRONTMATTER_TEMPLATE);
+          setCopied(true);
+          window.setTimeout(() => setCopied(false), 1500);
+        } catch {
+          setCopied(false);
+        }
+      };
       return h(
         'div',
         { className: 'ln-fade' },
@@ -2191,10 +2258,43 @@ window.__ModuleLoader__.load({
         ),
         h('div', { className: 'ln-note-path' }, `${i18n.t('notePath')}：${note.name}`),
         note.parseError ? h('div', { className: 'ln-warn', style: { marginTop: '8px' } }, note.parseError) : null,
+        needsFormat
+          ? h(
+              'div',
+              { className: 'ln-format-banner' },
+              h('h3', null, i18n.t('frontmatterTitle')),
+              h('p', null, i18n.t('frontmatterHint')),
+              h(
+                'div',
+                { className: 'ln-format-actions' },
+                h(Btn, { variant: 'primary', onClick: fixFormat, disabled: fixing }, fixing ? i18n.t('fixingFrontmatter') : i18n.t('fixFrontmatter')),
+                aiAvailable ? h(Btn, { onClick: onFixWithAi, icon: h(SparkIcon) }, i18n.t('fixWithAi')) : null,
+                h(Btn, { variant: 'ghost', onClick: () => setFormatOpen(true) }, i18n.t('viewFormat')),
+              ),
+            )
+          : null,
         h('div', { className: 'ln-divider' }),
         content
           ? h('div', { className: 'ln-md', dangerouslySetInnerHTML: { __html: renderMarkdown(stripFrontmatter(content).replace(/^\s*#\s+.+\n+/, '')) } })
           : h('div', { className: 'ln-empty', style: { minHeight: 200 } }, h(EmptyArt), h('p', null, i18n.t('noteEmpty'))),
+        formatOpen
+          ? h(
+              Modal,
+              {
+                title: i18n.t('formatTemplateTitle'),
+                onClose: () => setFormatOpen(false),
+                closeLabel: i18n.t('close'),
+                footer: h(
+                  React.Fragment,
+                  null,
+                  h(Btn, { onClick: copyTemplate }, copied ? i18n.t('copied') : i18n.t('copyTemplate')),
+                  h(Btn, { variant: 'primary', onClick: () => setFormatOpen(false) }, i18n.t('close')),
+                ),
+              },
+              h('p', { className: 'ln-hint' }, i18n.t('frontmatterHint')),
+              h('pre', { className: 'ln-format-code' }, FRONTMATTER_TEMPLATE),
+            )
+          : null,
       );
     }
 
@@ -2232,16 +2332,21 @@ window.__ModuleLoader__.load({
     }
 
     function AiPanel(props) {
-      const { note, content, i18n, settings, onOpenSettings, onClose, onApplyEdit } = props;
-      const [mode, setMode] = useState('chat');
+      const { note, content, i18n, settings, onOpenSettings, onClose, onApplyEdit, initialMode, initialInput } = props;
+      const [mode, setMode] = useState(initialMode === 'edit' ? 'edit' : 'chat');
       const [messages, setMessages] = useState([]);
-      const [input, setInput] = useState('');
+      const [input, setInput] = useState(initialInput || '');
       const [busy, setBusy] = useState(false);
       const [proposal, setProposal] = useState(null);
       const [applying, setApplying] = useState(false);
       const [error, setError] = useState('');
       const bodyRef = useRef(null);
       const storageKey = `dsh.leetcode-notebook.ai.${note?.name || 'note'}`;
+
+      useEffect(() => {
+        if (initialMode === 'edit') setMode('edit');
+        if (initialInput) setInput(initialInput);
+      }, [initialMode, initialInput]);
 
       useEffect(() => {
         let next = [];
@@ -2255,11 +2360,11 @@ window.__ModuleLoader__.load({
           next = [];
         }
         setMessages(next);
-        setInput('');
+        setInput(initialInput || '');
         setError('');
         setProposal(null);
         setApplying(false);
-      }, [storageKey]);
+      }, [storageKey, initialInput]);
 
       useEffect(() => {
         try {
@@ -2348,6 +2453,7 @@ window.__ModuleLoader__.load({
       ];
       const operationLabel = (operation) => {
         const op = operation?.op;
+        if (op === 'set_id') return `${i18n.t('opSetId')}：${operation.value || ''}`;
         if (op === 'set_title') return `${i18n.t('opSetTitle')}：“${String(operation.value || '').slice(0, 40)}”`;
         if (op === 'set_difficulty') return `${i18n.t('opSetDifficulty')}：${operation.value || ''}`;
         if (op === 'set_categories') {
@@ -2543,6 +2649,7 @@ window.__ModuleLoader__.load({
       const [editing, setEditing] = useState(false);
       const [saving, setSaving] = useState(false);
       const [aiOpen, setAiOpen] = useState(false);
+      const [aiSeed, setAiSeed] = useState('');
       const [noteLoading, setNoteLoading] = useState(false);
       const selectedRef = useRef('');
       const editingRef = useRef(false);
@@ -2590,6 +2697,7 @@ window.__ModuleLoader__.load({
             setSelected(payload.note);
             setContent(payload.content);
             setDraft(payload.content);
+            setAiSeed('');
             setEditing(false);
           } catch (err) {
             if (id !== loadRef.current) return;
@@ -2752,6 +2860,25 @@ window.__ModuleLoader__.load({
         setAiOpen(false);
         setDraft(content);
         setEditing(true);
+      };
+
+      const normalizeSelected = async () => {
+        if (!selectedName) return;
+        try {
+          const payload = await api('/review/normalize', {
+            method: 'POST',
+            body: { name: selectedName },
+          });
+          setContent(payload.content);
+          setDraft(payload.content);
+          setSelected(payload.note);
+          setEditing(false);
+          toast(i18n.t('frontmatterFixed'), 'ok');
+          refresh();
+        } catch (err) {
+          toast(err.message || i18n.t('saveError'), 'error');
+          throw err;
+        }
       };
 
       const applyAiEdit = async (nextContent) => {
@@ -2928,7 +3055,20 @@ window.__ModuleLoader__.load({
                     i18n,
                     onEdit: startEdit,
                     onDelete: remove,
-                    onToggleAi: () => setAiOpen(!aiOpen),
+                    onNormalize: normalizeSelected,
+                    onToggleAi: () => {
+                      if (aiOpen) {
+                        setAiOpen(false);
+                        setAiSeed('');
+                      } else {
+                        setAiSeed('');
+                        setAiOpen(true);
+                      }
+                    },
+                    onFixWithAi: () => {
+                      setAiSeed(i18n.t('frontmatterAiPrompt'));
+                      setAiOpen(true);
+                    },
                     aiOpen,
                     aiAvailable: settings.ai?.available === true,
                   })
@@ -2949,7 +3089,12 @@ window.__ModuleLoader__.load({
               settings,
               onOpenSettings,
               onApplyEdit: applyAiEdit,
-              onClose: () => setAiOpen(false),
+              initialMode: aiSeed ? 'edit' : 'chat',
+              initialInput: aiSeed,
+              onClose: () => {
+                setAiOpen(false);
+                setAiSeed('');
+              },
             })
           : null,
       );

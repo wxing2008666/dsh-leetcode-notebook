@@ -2,7 +2,7 @@
  * Route-level smoke test with a fake Host context. It exercises the same
  * handlers the page calls, without touching the user's real review folder.
  */
-import { mkdtempSync, rmSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, mkdirSync, writeFileSync, unlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
@@ -75,6 +75,27 @@ try {
   const nextDir = join(home, 'notes-2');
   const changed = await call('POST', '/config', { reviewDir: nextDir, site: 'leetcode.cn' });
   ok(changed.payload.reviewDir === nextDir, 'config route changes the review dir');
+
+  mkdirSync(nextDir, { recursive: true });
+  writeFileSync(
+    join(nextDir, '0100-same-tree.md'),
+    [
+      '# 100. 相同的树',
+      '',
+      '> 难度：简单 ｜ 分类：二叉树 ｜ Hot 100：是',
+      '',
+      '## 解题方法',
+      '',
+      '### 方法一',
+      '',
+      '**思路**：待补充',
+    ].join('\n'),
+    'utf8',
+  );
+  const normalized = await call('POST', '/review/normalize', { name: '0100-same-tree.md' });
+  ok(normalized.payload.changed === true, 'normalize reports a change');
+  ok(normalized.payload.note.hasFrontmatter === true && normalized.payload.content.includes('id: "100"'), 'normalize adds frontmatter and id');
+  unlinkSync(join(nextDir, '0100-same-tree.md'));
 
   const list = await call('GET', '/review/list');
   ok(list.payload.ok === true && list.payload.total === 0, 'review list starts empty');

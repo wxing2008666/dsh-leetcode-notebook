@@ -329,6 +329,7 @@ export function parseNote(source, fileName = 'note.md') {
     notes: noteSection ? noteSection.text : '',
     updatedAt,
     source: typeof data.source === 'string' ? data.source : '',
+    hasFrontmatter: Boolean(frontmatterSpan(raw)),
     raw,
   };
 }
@@ -523,6 +524,14 @@ export function saveReviewNote(reviewDir, name, content) {
   return readReviewNote(reviewDir, name);
 }
 
+export function normalizeReviewNote(reviewDir, name) {
+  const current = readReviewNote(reviewDir, name);
+  if (current.note.hasFrontmatter) return { ...current, changed: false };
+  const next = ensureFrontmatter(current.content);
+  const saved = saveReviewNote(reviewDir, name, next);
+  return { ...saved, changed: true };
+}
+
 export function readReviewNote(reviewDir, name) {
   const target = resolveNotePath(reviewDir, name);
   if (!existsSync(target)) throw new Error('笔记不存在');
@@ -562,6 +571,7 @@ function summaryOf(note, name, mtime = 0) {
     updatedAt: note.updatedAt || (mtime ? new Date(mtime).toISOString() : ''),
     bytes: Buffer.byteLength(note.raw || '', 'utf8'),
     parseError: note.parseError || '',
+    hasFrontmatter: note.hasFrontmatter === true,
   };
 }
 
@@ -788,6 +798,10 @@ function yamlString(value) {
   return JSON.stringify(String(value ?? ''));
 }
 
+function cleanCategory(value) {
+  return String(value ?? '').replace(/\s*\[\]\s*$/, '').trim();
+}
+
 /**
  * Older notes, or notes copied from another tool, may have no YAML
  * frontmatter and carry their metadata only in a blockquote or heading.
@@ -804,7 +818,7 @@ function ensureFrontmatter(text) {
   lines.push(`difficulty: ${yamlString(note.difficulty || '未标注')}`);
   if (note.categories.length > 0) {
     lines.push('categories:');
-    for (const category of note.categories) lines.push(`  - ${category}`);
+    for (const category of note.categories.map(cleanCategory).filter(Boolean)) lines.push(`  - ${category}`);
   } else {
     lines.push('categories: []');
   }
@@ -825,6 +839,9 @@ function replaceFrontmatterField(text, key, value) {
   let next;
   if (pattern.test(fm)) {
     next = fm.replace(pattern, `${key}: ${value}`);
+  } else if (key === 'id') {
+    // Keep the canonical front matter order when adding a missing id.
+    next = `id: ${value}\n${fm.replace(/^\n/, '')}`;
   } else {
     next = `${fm.replace(/\s*$/, '')}\n${key}: ${value}`;
   }
@@ -930,6 +947,7 @@ function setDescription(text, value) {
 }
 
 const EDIT_OPS = new Set([
+  'set_id',
   'set_title',
   'set_difficulty',
   'set_categories',
@@ -950,6 +968,19 @@ export function applyEditOperations(content, operations, instruction = '') {
   for (const operation of operations) {
     if (!operation || !EDIT_OPS.has(operation.op)) throw new Error(`不支持的修改操作：${operation?.op || 'unknown'}`);
     switch (operation.op) {
+      case 'set_id': {
+        const id = String(operation.value || '').trim();
+        if (!/^\d+$/.test(id)) throw new Error('题号必须是数字');
+        const note = parseNote(text, 'note.md');
+        text = replaceFrontmatterField(text, 'id', yamlString(id));
+        const heading = /^#\s+.*$/m.exec(text);
+        if (heading) {
+          const title = String(note.title || '').trim();
+          const line = title ? `# ${id}. ${title}` : `# ${id}`;
+          text = `${text.slice(0, heading.index)}${line}${text.slice(heading.index + heading[0].length)}`;
+        }
+        break;
+      }
       case 'set_title': {
         const title = String(operation.value || '').trim();
         if (title === '') throw new Error('新标题不能为空');
@@ -968,7 +999,11 @@ export function applyEditOperations(content, operations, instruction = '') {
         break;
       }
       case 'set_categories': {
-        const values = unique(Array.isArray(operation.values) ? operation.values : [operation.value]).slice(0, 8);
+        const values = unique(
+          (Array.isArray(operation.values) ? operation.values : [operation.value])
+            .map(cleanCategory)
+            .filter(Boolean),
+        ).slice(0, 8);
         if (values.length === 0) throw new Error('分类不能为空');
         text = replaceFrontmatterList(text, 'categories', values);
         text = replaceQuoteField(text, '分类', values.join('、'));

@@ -186,6 +186,27 @@ try {
   ok(titled.includes('title: "新标题"') && titled.includes('# 1. 新标题'), 'title edit updates frontmatter and heading');
   ok(titled.includes('source: "https://leetcode.cn/problems/two-sum/"') && titled.includes('new code'), 'title edit preserves unrelated content');
 
+  const missingId = [
+    '---',
+    'title: "相同的树"',
+    'difficulty: "简单"',
+    'categories:',
+    '  - 二叉树',
+    'tags: 数据结构与算法-leetcode',
+    'hot100: true',
+    '---',
+    '',
+    '# 相同的树',
+    '',
+    '## 解题方法',
+    '',
+    '### 方法一',
+    '',
+    '**思路**：待补充',
+  ].join('\n');
+  const withId = applyEditOperations(missingId, [{ op: 'set_id', value: '100' }], '补充题号');
+  ok(withId.includes('id: "100"') && withId.includes('# 100. 相同的树'), 'id edit adds frontmatter id and updates heading');
+
   const legacy = [
     '# 1. 两数之和',
     '',

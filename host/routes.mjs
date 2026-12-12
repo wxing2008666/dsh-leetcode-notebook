@@ -34,6 +34,7 @@ import {
   readReviewNote,
   saveReviewNote,
   scanReviewDir,
+  normalizeReviewNote,
 } from './review.mjs';
 import { localRunnerInfo, runLocal } from './runner.mjs';
 import { aiStatus, askAi, proposeEdit } from './ai.mjs';
@@ -236,6 +237,13 @@ export function registerRoutes(ctx) {
     if (name === '') return fail('缺少文件名', 400);
     const saved = saveReviewNote(readConfig().reviewDir, name, content);
     return json(saved);
+  });
+
+  route('/review/normalize', ['POST'], async (request) => {
+    const body = await bodyOf(request);
+    const name = typeof body.name === 'string' ? body.name : '';
+    if (name === '') return fail('缺少文件名', 400);
+    return json(normalizeReviewNote(readConfig().reviewDir, name));
   });
 
   route('/review/create', ['POST'], async (request) => {
