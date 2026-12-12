@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.5 — 2026-12-12
+
+- A non-placeholder body difficulty (for example `> 难度：简单`) is preferred over a stale `未标注` frontmatter value.
+- Orphan heading fragments such as a leftover `法` before a separator are cleaned during repair.
+
 ## 0.1.4 — 2026-12-12
 
 - Repair recovers `title`, `id`, `categories`, `difficulty`, and `hot100` from legacy metadata blocks, including notes with no markdown heading.

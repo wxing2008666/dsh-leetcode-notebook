@@ -326,6 +326,23 @@ try {
   ok(sparse.includes('tags: 数据结构与算法-leetcode') && sparse.includes('difficulty: "未标注"'), 'sparse frontmatter gains canonical fields');
   ok(sparse.includes('categories:\n  - 未分类') && sparse.includes('hot100: false'), 'sparse frontmatter gains categories and hot100');
 
+  const recoveredDifficulty = applyEditOperations(
+    '---\ntitle: "二叉树的所有路径"\ndifficulty: "未标注"\n---\n\n# 257. 二叉树的所有路径\n\n> 难度：简单 ｜ 分类：二叉树 ｜ Hot 100：否\n\n描述\n',
+    [{ op: 'set_id', value: '257' }],
+    '补全',
+    '257二叉树的所有路径.md',
+  );
+  ok(recoveredDifficulty.includes('difficulty: "简单"') && !recoveredDifficulty.includes('difficulty: "未标注"'), 'body difficulty repairs an unknown frontmatter difficulty');
+  ok(recoveredDifficulty.includes('> 难度：简单'), 'repaired hint uses the recovered difficulty');
+
+  const orphan = applyEditOperations(
+    '---\ntitle: "二叉树的所有路径"\n---\n\n# 257. 二叉树的所有路径\n\n> 难度：未标注 ｜ 分类：二叉树 ｜ Hot 100：否\n\n法\n\n------\n\n描述\n',
+    [{ op: 'set_id', value: '257' }],
+    '补全',
+    '257二叉树的所有路径.md',
+  );
+  ok(!/\n法\n/.test(orphan) && orphan.includes('------'), 'orphan heading fragment is removed');
+
   let fullRejected = false;
   try {
     applyEditOperations('# x\n', [{ op: 'replace_whole_note', content: '# y\n' }], '优化一下');

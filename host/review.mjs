@@ -366,7 +366,11 @@ export function parseNote(source, fileName = 'note.md') {
     ...splitList(metaLine.categories || []),
     ...splitList(legacyTags),
   ]);
-  const difficulty = normalizeDifficulty(data.difficulty || metaLine.difficulty || legacy?.data?.difficulty || '未标注');
+  const frontmatterDifficulty =
+    data.difficulty && data.difficulty !== '未标注' ? data.difficulty : '';
+  const difficulty = normalizeDifficulty(
+    frontmatterDifficulty || metaLine.difficulty || legacy?.data?.difficulty || data.difficulty || '未标注',
+  );
   const hot100 =
     data.hot100 === true ||
     data.hot100 === 'true' ||
@@ -971,7 +975,27 @@ function ensureCanonicalFields(text) {
   return current;
 }
 
+function stripOrphanHeadingFragments(text) {
+  const span = frontmatterSpan(text);
+  if (!span) return text;
+  const body = text.slice(span.close);
+  const lines = body.split('\n');
+  let changed = false;
+  for (let index = 0; index < lines.length; index += 1) {
+    if (!/^\s*(?:法|解|题|目)\s*$/.test(lines[index])) continue;
+    const next = lines.slice(index + 1).find((line) => line.trim() !== '');
+    if (next && /^-{3,}\s*$/.test(next.trim())) {
+      lines.splice(index, 1);
+      if (lines[index - 1]?.trim() === '' && lines[index]?.trim() === '') lines.splice(index, 1);
+      changed = true;
+      index -= 1;
+    }
+  }
+  return changed ? `${text.slice(0, span.close)}${lines.join('\n')}` : text;
+}
+
 function ensureStandardHeader(text, fileName) {
+  text = stripOrphanHeadingFragments(text);
   const span = frontmatterSpan(text);
   if (!span) return text;
   const note = parseNote(text, fileName);
@@ -1016,6 +1040,9 @@ function ensureFrontmatter(text, fileName = 'note.md') {
     }
     if (note.id && data.id === undefined) {
       current = patchFrontmatterField(current, 'id', yamlString(note.id));
+    }
+    if ((!data.difficulty || data.difficulty === '未标注') && note.difficulty !== '未标注') {
+      current = patchFrontmatterField(current, 'difficulty', yamlString(note.difficulty));
     }
     current = ensureCanonicalFields(current);
     return ensureStandardHeader(current, fileName);
