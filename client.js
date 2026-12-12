@@ -147,6 +147,9 @@ window.__ModuleLoader__.load({
   aiEditFailed: "AI 修改失败",
   frontmatterTitle: "笔记格式不完整",
   frontmatterHint: "缺少 YAML frontmatter，分类、难度和 Hot 100 可能无法正确筛选。可以一键补全，或让 AI 补全。",
+  legacyTitle: "检测到旧格式元数据",
+  legacyHint: "frontmatter 前面还留着旧的 title/date/tags/categories 块。清理后会只保留新的 frontmatter，正文和代码不动。",
+  cleanLegacy: "清理旧格式",
   fixFrontmatter: "一键补全格式",
   fixingFrontmatter: "补全中…",
   fixWithAi: "让 AI 补全",
@@ -361,6 +364,9 @@ window.__ModuleLoader__.load({
   aiEditFailed: "AI edit failed",
   frontmatterTitle: "Incomplete note format",
   frontmatterHint: "This note has no YAML frontmatter, so category, difficulty, and Hot 100 filtering may be incomplete. Fill it in automatically or with AI.",
+  legacyTitle: "Legacy metadata found",
+  legacyHint: "An old title/date/tags/categories block remains before the frontmatter. Cleaning keeps the new frontmatter and leaves the body and code untouched.",
+  cleanLegacy: "Clean legacy format",
   fixFrontmatter: "Fill in format",
   fixingFrontmatter: "Filling in…",
   fixWithAi: "Fix with AI",
@@ -2208,7 +2214,8 @@ window.__ModuleLoader__.load({
       const [formatOpen, setFormatOpen] = useState(false);
       const [copied, setCopied] = useState(false);
       const [fixing, setFixing] = useState(false);
-      const needsFormat = note.hasFrontmatter === false;
+      const legacyFormat = note.hasLegacyMetadata === true;
+      const needsFormat = note.hasFrontmatter === false || legacyFormat;
       const fixFormat = async () => {
         if (fixing || !onNormalize) return;
         setFixing(true);
@@ -2262,12 +2269,16 @@ window.__ModuleLoader__.load({
           ? h(
               'div',
               { className: 'ln-format-banner' },
-              h('h3', null, i18n.t('frontmatterTitle')),
-              h('p', null, i18n.t('frontmatterHint')),
+              h('h3', null, legacyFormat ? i18n.t('legacyTitle') : i18n.t('frontmatterTitle')),
+              h('p', null, legacyFormat ? i18n.t('legacyHint') : i18n.t('frontmatterHint')),
               h(
                 'div',
                 { className: 'ln-format-actions' },
-                h(Btn, { variant: 'primary', onClick: fixFormat, disabled: fixing }, fixing ? i18n.t('fixingFrontmatter') : i18n.t('fixFrontmatter')),
+                h(
+                  Btn,
+                  { variant: 'primary', onClick: fixFormat, disabled: fixing },
+                  fixing ? i18n.t('fixingFrontmatter') : legacyFormat ? i18n.t('cleanLegacy') : i18n.t('fixFrontmatter'),
+                ),
                 aiAvailable ? h(Btn, { onClick: onFixWithAi, icon: h(SparkIcon) }, i18n.t('fixWithAi')) : null,
                 h(Btn, { variant: 'ghost', onClick: () => setFormatOpen(true) }, i18n.t('viewFormat')),
               ),

@@ -330,6 +330,7 @@ export function parseNote(source, fileName = 'note.md') {
     updatedAt,
     source: typeof data.source === 'string' ? data.source : '',
     hasFrontmatter: Boolean(frontmatterSpan(raw)),
+    hasLegacyMetadata: Boolean(legacyMetadataPrefix(raw)),
     raw,
   };
 }
@@ -526,8 +527,8 @@ export function saveReviewNote(reviewDir, name, content) {
 
 export function normalizeReviewNote(reviewDir, name) {
   const current = readReviewNote(reviewDir, name);
-  if (current.note.hasFrontmatter) return { ...current, changed: false };
   const next = ensureFrontmatter(current.content);
+  if (next === current.content) return { ...current, changed: false };
   const saved = saveReviewNote(reviewDir, name, next);
   return { ...saved, changed: true };
 }
@@ -572,6 +573,7 @@ function summaryOf(note, name, mtime = 0) {
     bytes: Buffer.byteLength(note.raw || '', 'utf8'),
     parseError: note.parseError || '',
     hasFrontmatter: note.hasFrontmatter === true,
+    hasLegacyMetadata: note.hasLegacyMetadata === true,
   };
 }
 
@@ -802,6 +804,58 @@ function cleanCategory(value) {
   return String(value ?? '').replace(/\s*\[\]\s*$/, '').trim();
 }
 
+function cleanFrontmatterCategories(text) {
+  const span = frontmatterSpan(text);
+  if (!span) return text;
+  const fm = text.slice(span.start, span.end);
+  const match = /^categories:\s*\n((?:[ \t]+-.*\n?)*)/m.exec(fm);
+  if (!match) return text;
+  const values = match[1]
+    .split('\n')
+    .map((line) => /^\s*-\s+(.*)$/.exec(line)?.[1] || '')
+    .map(cleanCategory)
+    .filter(Boolean);
+  if (values.length === 0) return text;
+  const block = `categories:\n${values.map((value) => `  - ${value}`).join('\n')}\n`;
+  if (fm.slice(match.index, match.index + match[0].length) === block) return text;
+  const next = `${fm.slice(0, match.index)}${block}${fm.slice(match.index + match[0].length)}`;
+  return `${text.slice(0, span.start)}${next}${text.slice(span.end)}`;
+}
+
+function legacyMetadataPrefix(text) {
+  const span = frontmatterSpan(text);
+  if (!span) return '';
+  const body = text.slice(span.close);
+  const heading = /^#\s+/m.exec(body);
+  if (!heading) return '';
+  const prefix = body.slice(0, heading.index);
+  if (!/^(?:id|title|date|tags|categories|difficulty|hot100|source|slug)\s*:/m.test(prefix)) return '';
+  return prefix;
+}
+
+function stripLegacyMetadataPrefix(text) {
+  const span = frontmatterSpan(text);
+  if (!span) return text;
+  const body = text.slice(span.close);
+  const heading = /^#\s+/m.exec(body);
+  if (!heading) return text;
+  const prefix = body.slice(0, heading.index);
+  if (!/^(?:id|title|date|tags|categories|difficulty|hot100|source|slug)\s*:/m.test(prefix)) return text;
+  const delimiter = /^-{3,}\s*$/m.exec(prefix);
+  let cut = 0;
+  if (delimiter) {
+    cut = delimiter.index + delimiter[0].length;
+  } else {
+    const onlyMetadata = prefix
+      .split('\n')
+      .every((line) => line.trim() === '' || /^(?:[A-Za-z0-9_-]+)\s*:/.test(line) || /^\s*-\s+/.test(line));
+    if (!onlyMetadata) return text;
+    cut = prefix.length;
+  }
+  const rest = body.slice(cut).replace(/^\s+/, '');
+  return `${text.slice(0, span.close)}\n\n${rest}`;
+}
+
 /**
  * Older notes, or notes copied from another tool, may have no YAML
  * frontmatter and carry their metadata only in a blockquote or heading.
@@ -809,7 +863,7 @@ function cleanCategory(value) {
  * parser already found instead of rejecting the edit.
  */
 function ensureFrontmatter(text) {
-  if (frontmatterSpan(text)) return text;
+  if (frontmatterSpan(text)) return stripLegacyMetadataPrefix(cleanFrontmatterCategories(text));
   const note = parseNote(text, 'note.md');
   const lines = ['---'];
   if (note.id) lines.push(`id: ${yamlString(note.id)}`);
@@ -827,7 +881,7 @@ function ensureFrontmatter(text) {
   lines.push(`updatedAt: ${yamlString(note.updatedAt || new Date().toISOString())}`);
   if (note.source) lines.push(`source: ${yamlString(note.source)}`);
   lines.push('---', '');
-  return `${lines.join('\n')}\n${text}`;
+  return stripLegacyMetadataPrefix(`${lines.join('\n')}\n${text}`);
 }
 
 function replaceFrontmatterField(text, key, value) {
@@ -869,14 +923,14 @@ function replaceQuoteField(text, label, value) {
 
 function methodSpans(text) {
   const spans = [];
-  const wrapper = /^##\s+解题方法\s*$/m.exec(text);
+  const wrapper = /^##\s+解题方法[ \t]*$/m.exec(text);
   if (wrapper) {
     const blockStart = wrapper.index + wrapper[0].length;
     const afterWrapper = text.slice(blockStart);
     const nextTop = /^##\s+(?!#)/m.exec(afterWrapper);
     const blockEnd = nextTop ? blockStart + nextTop.index : text.length;
     const block = text.slice(blockStart, blockEnd);
-    const headings = [...block.matchAll(/^###\s+(.+?)\s*$/gm)];
+    const headings = [...block.matchAll(/^###\s+(.+?)[ \t]*$/gm)];
     headings.forEach((heading, index) => {
       const bodyStart = blockStart + heading.index + heading[0].length;
       const nextHeading = headings[index + 1];
@@ -885,7 +939,7 @@ function methodSpans(text) {
     });
     return spans;
   }
-  const headings = [...text.matchAll(/^##\s+(方法[^\n]*)\s*$/gm)];
+  const headings = [...text.matchAll(/^##\s+(方法[^\n]*?)[ \t]*$/gm)];
   headings.forEach((heading, index) => {
     const bodyStart = heading.index + heading[0].length;
     const next = headings[index + 1];
@@ -907,10 +961,10 @@ function replaceMethodLabel(text, index, label, value) {
   const body = text.slice(span.bodyStart, span.bodyEnd);
   const clean = String(value || '').trim().replace(/\r\n?/g, '\n').replace(/\n+/g, ' ').trim() || '待补充';
   const line = `**${label}**：${clean}`;
-  const pattern = new RegExp(`^\\s*\\*\\*${label}\\*\\*\\s*[:：].*$`, 'm');
+  const pattern = new RegExp(`^(\\s*)\\*\\*${label}\\*\\*\\s*[:：].*$`, 'm');
   let nextBody;
   if (pattern.test(body)) {
-    nextBody = body.replace(pattern, line);
+    nextBody = body.replace(pattern, `$1${line}`);
   } else if (label === '思路') {
     nextBody = `\n\n${line}${body}`;
   } else {

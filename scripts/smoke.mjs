@@ -228,6 +228,44 @@ try {
   ok(migrated.startsWith('---\n') && migrated.includes('tags: 数据结构与算法-leetcode'), 'legacy notes gain frontmatter');
   ok(migrated.includes('categories:\n  - 数组') && migrated.includes('**思路**：用哈希表。'), 'legacy metadata and edit are preserved');
 
+  const withLegacyBlock = [
+    '---',
+    'id: "100"',
+    'title: "相同的树"',
+    'difficulty: "简单"',
+    'categories:',
+    '  - 二叉树',
+    '  - 广度优先搜索[]',
+    'tags: 数据结构与算法-leetcode',
+    'hot100: true',
+    '---',
+    '',
+    'title: 相同的树',
+    '',
+    'date: 2025-04-24',
+    '',
+    'tags:',
+    '- 二叉树',
+    '',
+    'categories:',
+    '- 数据结构与算法',
+    '',
+    '-----',
+    '',
+    '# 100. 相同的树',
+    '',
+    '## 解题方法',
+    '',
+    '### 方法一',
+    '',
+    '**思路**：待补充',
+  ].join('\n');
+  ok(parseNote(withLegacyBlock, '0100-same-tree.md').hasLegacyMetadata === true, 'legacy metadata block is detected');
+  const cleaned = applyEditOperations(withLegacyBlock, [{ op: 'set_method_idea', method: 1, value: '用递归。' }], '补全思路');
+  ok(!cleaned.includes('广度优先搜索[]') && cleaned.includes('广度优先搜索'), 'category brackets are cleaned in frontmatter');
+  ok(!cleaned.includes('date: 2025-04-24') && !cleaned.includes('title: 相同的树\n\ndate'), 'legacy metadata block is removed');
+  ok(cleaned.includes('# 100. 相同的树') && cleaned.includes('**思路**：用递归。'), 'body is preserved after metadata cleanup');
+
   let fullRejected = false;
   try {
     applyEditOperations('# x\n', [{ op: 'replace_whole_note', content: '# y\n' }], '优化一下');

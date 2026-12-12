@@ -1,9 +1,15 @@
 # Changelog
 
+## 0.1.3 — 2026-12-12
+
+- Existing frontmatter categories ending in `[]` are cleaned, not only newly set categories.
+- A leftover legacy metadata block before the first heading is detected and removed when the format is repaired; the body and code are preserved.
+- Legacy metadata cleanup is available from the format banner.
+
 ## 0.1.2 — 2026-12-12
 
 - AI edit supports adding or changing the problem id, including notes whose heading has no number.
-- Category names accidentally ending in `[]` are normalized.
+- Category names accidentally ending in `[]` are normalized when categories are set.
 - Opening a note without frontmatter now shows a format banner with one-click repair, AI repair, and a standard template.
 
 ## 0.1.1 — 2026-12-12
