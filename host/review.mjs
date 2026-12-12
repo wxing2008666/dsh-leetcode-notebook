@@ -152,7 +152,7 @@ function extractBoldField(text, labels) {
   const source = normalizeNewlines(text);
   for (const label of labels) {
     const pattern = new RegExp(
-      `\\*\\*${label}\\*\\*\\s*[:：]\\s*([\\s\\S]*?)(?=\\n\\s*\\n|\\n\\*\\*[^*\\n]+\\*\\*|\\n###|$)`,
+      `\\*\\*${label}\\*\\*\\s*(?:[:：]\\s*)?([\\s\\S]*?)(?=\\n\\s*\\n|\\n\\*\\*[^*\\n]+\\*\\*|\\n###|$)`,
     );
     const match = pattern.exec(source);
     if (match) return match[1].trim();
@@ -173,6 +173,14 @@ function splitMethods(text) {
       current = { title: heading[1].trim(), lines: [] };
       continue;
     }
+    // Some imported notes use a bold paragraph as the method heading:
+    // **方法一：深度优先搜索**：
+    const boldHeading = /^\*\*\s*(方法[^*]*|解法[^*]*)\*\*\s*[:：]?\s*$/.exec(line.trim());
+    if (boldHeading) {
+      if (current) methods.push(current);
+      current = { title: boldHeading[1].replace(/[:：]\s*$/, '').trim(), lines: [] };
+      continue;
+    }
     if (!current) current = { title: '解法', lines: [] };
     current.lines.push(line);
   }
@@ -186,7 +194,7 @@ function splitMethods(text) {
         body,
         code: fence.code,
         language: fence.language,
-        idea: extractBoldField(body, ['思路', '方法思路']),
+        idea: extractBoldField(body, ['思路', '方法思路', '思路及算法', '思路及方法']),
         complexity: extractBoldField(body, ['复杂度分析', '复杂度']),
       };
     })
@@ -361,11 +369,15 @@ export function parseNote(source, fileName = 'note.md') {
 
   const metaLine = parseMetaLines(body);
   const legacyTags = legacy?.data?.tags ?? legacy?.data?.categories ?? [];
-  const categories = unique([
-    ...splitList(data.categories ?? data.category ?? []),
-    ...splitList(metaLine.categories || []),
-    ...splitList(legacyTags),
-  ]);
+  const categories = unique(
+    [
+      ...splitList(data.categories ?? data.category ?? []),
+      ...splitList(metaLine.categories || []),
+      ...splitList(legacyTags),
+    ]
+      .map(cleanCategory)
+      .filter(Boolean),
+  );
   const frontmatterDifficulty =
     data.difficulty && data.difficulty !== '未标注' ? data.difficulty : '';
   const difficulty = normalizeDifficulty(
@@ -402,6 +414,13 @@ export function parseNote(source, fileName = 'note.md') {
         language: fence.language,
       });
     }
+  }
+  if (methods.length === 0) {
+    // Imported notes often use **方法一：…** as a paragraph instead of a
+    // Markdown heading. Start at the first bold method marker so description
+    // paragraphs are not counted as a method.
+    const boldStart = /^\*\*\s*(?:方法|解法)[^*\n]*\*\*/m.exec(body);
+    if (boldStart) methods = splitMethods(body.slice(boldStart.index));
   }
   if (methods.length === 0 && codeSection) {
     const fence = extractFirstFence(codeSection.text);
@@ -627,7 +646,9 @@ export function saveReviewNote(reviewDir, name, content) {
   if (Buffer.byteLength(content, 'utf8') > MAX_SAVE_BYTES) throw new Error('笔记超过 4 MB，无法保存');
   const target = resolveNotePath(reviewDir, name);
   mkdirSync(dirname(target), { recursive: true });
-  writeTextAtomic(target, normalizeNewlines(ensureTagMarkdown(content)).replace(/\s*$/, '\n'));
+  const normalized = normalizeNewlines(ensureTagMarkdown(content));
+  const synced = ensureStandardHeader(normalized, name);
+  writeTextAtomic(target, synced.replace(/\s*$/, '\n'));
   return readReviewNote(reviewDir, name);
 }
 
@@ -909,7 +930,11 @@ function yamlString(value) {
 }
 
 function cleanCategory(value) {
-  return String(value ?? '').replace(/\s*\[\]\s*$/, '').trim();
+  const text = String(value ?? '')
+    .replace(/\s*\[\]\s*$/, '')
+    .replace(/^\s*数据结构与算法\s*[-－—]\s*/, '')
+    .trim();
+  return text === '数据结构与算法' ? '' : text;
 }
 
 function cleanFrontmatterCategories(text) {
@@ -994,6 +1019,23 @@ function stripOrphanHeadingFragments(text) {
   return changed ? `${text.slice(0, span.close)}${lines.join('\n')}` : text;
 }
 
+function quoteFromFrontmatter(text, note) {
+  const { data } = parseFrontmatter(text);
+  const difficulty =
+    data.difficulty && data.difficulty !== '未标注' ? normalizeDifficulty(data.difficulty) : note.difficulty || '未标注';
+  const frontmatterCategories = splitList(data.categories ?? data.category ?? [])
+    .map(cleanCategory)
+    .filter(Boolean);
+  const categories = frontmatterCategories.length > 0 ? frontmatterCategories : note.categories.map(cleanCategory).filter(Boolean);
+  const hot100 =
+    data.hot100 === true || data.hot100 === 'true' || data.hot100 === '是'
+      ? true
+      : data.hot100 === false || data.hot100 === 'false' || data.hot100 === '否'
+        ? false
+        : note.hot100;
+  return `> 难度：${difficulty} ｜ 分类：${categories.length > 0 ? categories.join('、') : '未分类'} ｜ Hot 100：${hot100 ? '是' : '否'}`;
+}
+
 function ensureStandardHeader(text, fileName) {
   text = stripOrphanHeadingFragments(text);
   const span = frontmatterSpan(text);
@@ -1017,11 +1059,12 @@ function ensureStandardHeader(text, fileName) {
   const afterHeading = body.slice(heading.index + heading[0].length);
   const near = afterHeading.split('\n').slice(0, 12).join('\n');
   const hasQuote = /^\s*>\s*(?:难度|难易程度|difficulty)\s*[:：]/im.test(near);
+  const quote = quoteFromFrontmatter(text, note);
   if (!hasQuote) {
-    const categories = note.categories.map(cleanCategory).filter(Boolean);
-    const quote = `> 难度：${note.difficulty || '未标注'} ｜ 分类：${categories.length > 0 ? categories.join('、') : '未分类'} ｜ Hot 100：${note.hot100 ? '是' : '否'}`;
     const insertAt = heading.index + heading[0].length;
     body = `${body.slice(0, insertAt)}\n\n${quote}${body.slice(insertAt)}`;
+  } else {
+    body = body.replace(/^(\s*)>\s*(?:难度|难易程度|difficulty)\s*[:：][^\n]*$/im, `$1${quote}`);
   }
   return `${text.slice(0, span.close)}${addedHeading ? '\n\n' : ''}${body}`;
 }
@@ -1147,7 +1190,10 @@ function methodSpans(text) {
     const nextTop = /^##\s+(?!#)/m.exec(afterWrapper);
     const blockEnd = nextTop ? blockStart + nextTop.index : text.length;
     const block = text.slice(blockStart, blockEnd);
-    const headings = [...block.matchAll(/^###\s+(.+?)[ \t]*$/gm)];
+    let headings = [...block.matchAll(/^###\s+(.+?)[ \t]*$/gm)];
+    if (headings.length === 0) {
+      headings = [...block.matchAll(/^\*\*\s*(方法[^*\n]*|解法[^*\n]*)\*\*\s*[:：]?[ \t]*$/gm)];
+    }
     headings.forEach((heading, index) => {
       const bodyStart = blockStart + heading.index + heading[0].length;
       const nextHeading = headings[index + 1];
@@ -1156,7 +1202,10 @@ function methodSpans(text) {
     });
     return spans;
   }
-  const headings = [...text.matchAll(/^##\s+(方法[^\n]*?)[ \t]*$/gm)];
+  let headings = [...text.matchAll(/^##\s+(方法[^\n]*?)[ \t]*$/gm)];
+  if (headings.length === 0) {
+    headings = [...text.matchAll(/^\*\*\s*(方法[^*\n]*|解法[^*\n]*)\*\*\s*[:：]?[ \t]*$/gm)];
+  }
   headings.forEach((heading, index) => {
     const bodyStart = heading.index + heading[0].length;
     const next = headings[index + 1];
@@ -1178,7 +1227,11 @@ function replaceMethodLabel(text, index, label, value) {
   const body = text.slice(span.bodyStart, span.bodyEnd);
   const clean = String(value || '').trim().replace(/\r\n?/g, '\n').replace(/\n+/g, ' ').trim() || '待补充';
   const line = `**${label}**：${clean}`;
-  const pattern = new RegExp(`^(\\s*)\\*\\*${label}\\*\\*\\s*[:：].*$`, 'm');
+  const labels =
+    label === '思路'
+      ? ['思路', '方法思路', '思路及算法', '思路及方法']
+      : ['复杂度分析', '复杂度'];
+  const pattern = new RegExp(`^(\\s*)\\*\\*(?:${labels.join('|')})\\*\\*\\s*[:：].*$`, 'm');
   let nextBody;
   if (pattern.test(body)) {
     nextBody = body.replace(pattern, `$1${line}`);

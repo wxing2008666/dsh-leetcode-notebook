@@ -20,6 +20,7 @@ import {
   describeError,
   getHot100,
   getProblem,
+  getProblemById,
   listProblems,
   probeAuth,
   probeAuthWith,
@@ -35,6 +36,7 @@ import {
   saveReviewNote,
   scanReviewDir,
   normalizeReviewNote,
+  applyEditOperations,
 } from './review.mjs';
 import { localRunnerInfo, runLocal } from './runner.mjs';
 import { aiStatus, askAi, proposeEdit } from './ai.mjs';
@@ -243,7 +245,29 @@ export function registerRoutes(ctx) {
     const body = await bodyOf(request);
     const name = typeof body.name === 'string' ? body.name : '';
     if (name === '') return fail('缺少文件名', 400);
-    return json(normalizeReviewNote(readConfig().reviewDir, name));
+    const reviewDir = readConfig().reviewDir;
+    let saved = normalizeReviewNote(reviewDir, name);
+    // A repaired note may still lack difficulty or the Hot 100 flag because the
+    // old source never carried them. If the id is known, ask LeetCode.
+    if (saved.note?.id) {
+      try {
+        const problem = await getProblemById(saved.note.id);
+        const operations = [];
+        if (problem?.difficulty && problem.difficulty !== '未标注' && saved.note.difficulty !== problem.difficulty) {
+          operations.push({ op: 'set_difficulty', value: problem.difficulty });
+        }
+        if (typeof problem?.hot100 === 'boolean' && saved.note.hot100 !== problem.hot100) {
+          operations.push({ op: 'set_hot100', value: problem.hot100 });
+        }
+        if (operations.length > 0) {
+          const content = applyEditOperations(saved.content, operations, '自动补全题目信息', name);
+          saved = { ...saveReviewNote(reviewDir, name, content), changed: true };
+        }
+      } catch {
+        // Offline lookup is best effort; the normalized note is still returned.
+      }
+    }
+    return json(saved);
   });
 
   route('/review/create', ['POST'], async (request) => {

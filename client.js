@@ -836,7 +836,7 @@ window.__ModuleLoader__.load({
           index += 1;
           continue;
         }
-        const fence = /^\s*```\s*([\w-]*)\s*$/.exec(line);
+        const fence = /^\s*```+\s*([A-Za-z0-9_+#.-]*)\s*$/.exec(line);
         if (fence) {
           const lang = fence[1] || '';
           const buf = [];
@@ -1083,8 +1083,8 @@ window.__ModuleLoader__.load({
 .ln-ai{border-left:1px solid var(--dsw-alias-border-l1);display:flex;flex-direction:column;min-height:0;background:var(--dsw-alias-bg-layer-1)}
 .ln-ai-head{display:flex;align-items:center;gap:8px;padding:11px 12px;border-bottom:1px solid var(--dsw-alias-border-l1);flex:none}
 .ln-ai-title{font-size:12.5px;font-weight:600}
-.ln-ai-mode{margin-left:auto}
-.ln-ai-mode button{font-size:10.5px;padding:6px 8px}
+.ln-ai-mode{margin-left:auto;flex:none}
+.ln-ai-mode button{font-size:10.5px;padding:6px 8px;white-space:nowrap;min-width:44px}
 .ln-ai-head .ln-iconbtn{margin-left:6px}
 .ln-proposal-editor{width:100%;min-height:420px;box-sizing:border-box;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:1.6;white-space:pre;overflow:auto}
 .ln-edit-ops{display:flex;flex-direction:column;gap:4px;margin-top:8px;padding:8px 10px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-layer-1)}
@@ -2307,7 +2307,16 @@ window.__ModuleLoader__.load({
           : null,
         h('div', { className: 'ln-divider' }),
         content
-          ? h('div', { className: 'ln-md', dangerouslySetInnerHTML: { __html: renderMarkdown(stripFrontmatter(content).replace(/^\s*#\s+.+\n+/, '')) } })
+          ? h('div', {
+              className: 'ln-md',
+              dangerouslySetInnerHTML: {
+                __html: renderMarkdown(
+                  stripFrontmatter(content)
+                    .replace(/^\s*#\s+.+\n+/, '')
+                    .replace(/^\s*>\s*难度\s*[:：][^\n]*(?:\n+|$)/, ''),
+                ),
+              },
+            })
           : h('div', { className: 'ln-empty', style: { minHeight: 200 } }, h(EmptyArt), h('p', null, i18n.t('noteEmpty'))),
         formatOpen
           ? h(

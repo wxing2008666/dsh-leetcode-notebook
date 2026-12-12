@@ -475,6 +475,15 @@ export async function listProblems({ scope = 'all', skip = 0, limit = 50, search
   return value;
 }
 
+export async function getProblemById(id) {
+  const target = String(id ?? '').trim();
+  if (!/^\d+$/.test(target)) throw new Error('题号必须是数字');
+  const list = await listProblems({ scope: 'all', skip: 0, limit: 100, search: target });
+  const match = (list.questions || []).find((item) => String(item.id) === target);
+  if (!match?.slug) throw new Error(`没有找到题号 ${target}`);
+  return getProblem(match.slug);
+}
+
 export async function getProblem(slug) {
   if (typeof slug !== 'string' || !/^[a-z0-9-]+$/.test(slug)) throw new Error('题目 slug 不合法');
   const auth = currentAuth();

@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.1.13 — 2026-12-12
+
+- Category values such as `数据结构与算法-二叉树` are reduced to `二叉树`; the redundant `数据结构与算法` prefix is removed.
+
+## 0.1.12 — 2026-12-12
+
+- Saving a note now synchronizes the difficulty/category/Hot 100 hint with frontmatter, so manual edits and older files cannot stay contradictory.
+- The AI panel's Chat / Edit switch stays on one line in narrow panels.
+
+## 0.1.11 — 2026-12-12
+
+- The difficulty/category/Hot 100 hint line is synchronized with frontmatter during repair, so the file cannot keep contradictory values.
+- One-click repair always checks the public LeetCode metadata by id, correcting either a stale frontmatter value or a stale hint.
+
+## 0.1.10 — 2026-12-12
+
+- The reader no longer repeats the difficulty/category/Hot 100 hint line below the title; it remains in the Markdown file as the fixed format.
+
+## 0.1.9 — 2026-12-12
+
+- Notes that use bold paragraphs such as `**方法一：深度优先搜索**` as method headings are now parsed as methods, including their idea, code, and complexity.
+- AI method edits recognize the same bold-heading shape and replace existing `思路及算法` / `思路及方法` fields instead of adding a duplicate.
+
+## 0.1.8 — 2026-12-12
+
+- Markdown code fences with language names such as `c++`, `c#`, and `objective-c` now render as code instead of being parsed as plain text.
+
+## 0.1.7 — 2026-12-12
+
+- One-click repair now looks up both difficulty and the Hot 100 flag by id when the note is missing either value.
+
+## 0.1.6 — 2026-12-12
+
+- When repair still leaves `未标注` but the note has an id, the plugin looks up the public LeetCode metadata and fills the difficulty.
+
 ## 0.1.5 — 2026-12-12
 
 - A non-placeholder body difficulty (for example `> 难度：简单`) is preferred over a stale `未标注` frontmatter value.

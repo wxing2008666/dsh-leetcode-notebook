@@ -266,7 +266,7 @@ try {
   const cleaned = applyEditOperations(withLegacyBlock, [{ op: 'set_method_idea', method: 1, value: '用递归。' }], '补全思路');
   ok(!cleaned.includes('广度优先搜索[]') && cleaned.includes('广度优先搜索'), 'category brackets are cleaned in frontmatter');
   ok(!cleaned.includes('date: 2025-04-24') && !cleaned.includes('title: 相同的树\n\ndate'), 'legacy metadata block is removed');
-  ok(cleaned.includes('# 100. 相同的树') && cleaned.includes('> 难度：简单 ｜ 分类：二叉树 ｜ Hot 100：是'), 'heading and metadata hint are preserved');
+  ok(cleaned.includes('# 100. 相同的树') && cleaned.includes('> 难度：简单 ｜ 分类：二叉树、广度优先搜索 ｜ Hot 100：是'), 'heading and metadata hint stay in sync');
   ok(cleaned.includes('**思路**：用递归。'), 'body is preserved after metadata cleanup');
 
   const badGenerated = [
@@ -343,6 +343,13 @@ try {
   );
   ok(!/\n法\n/.test(orphan) && orphan.includes('------'), 'orphan heading fragment is removed');
 
+  const prefixedCategory = applyEditOperations(
+    '---\ntitle: "二叉树的最大深度"\ncategories:\n  - 数据结构与算法-二叉树\n---\n\n# 104. 二叉树的最大深度\n',
+    [{ op: 'set_categories', values: ['数据结构与算法-二叉树', '数据结构与算法 - 深度优先搜索'] }],
+    '整理分类',
+  );
+  ok(prefixedCategory.includes('categories:\n  - 二叉树\n  - 深度优先搜索'), 'category prefix is removed before writing');
+
   let fullRejected = false;
   try {
     applyEditOperations('# x\n', [{ op: 'replace_whole_note', content: '# y\n' }], '优化一下');
@@ -359,6 +366,24 @@ try {
   saveReviewNote(root, name, canonical);
   const saved = readReviewNote(root, name);
   ok(saved.name === name && saved.note.id === '1', 'save/read round trip');
+
+  const mismatch = [
+    '---',
+    'id: "543"',
+    'title: "二叉树的直径"',
+    'difficulty: "简单"',
+    'categories:',
+    '  - 二叉树',
+    'hot100: true',
+    '---',
+    '',
+    '# 543. 二叉树的直径',
+    '',
+    '> 难度：简单 ｜ 分类：二叉树 ｜ Hot 100：否',
+  ].join('\n');
+  saveReviewNote(root, '0543-diameter.md', mismatch);
+  const synced = readReviewNote(root, '0543-diameter.md');
+  ok(synced.content.includes('> 难度：简单 ｜ 分类：二叉树 ｜ Hot 100：是'), 'save synchronizes the hint with frontmatter');
   const listing = scanReviewDir(root);
   ok(listing.notes.some((item) => item.name === name && item.hot100), 'scan lists the saved note');
 
