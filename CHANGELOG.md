@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1 — 2026-12-12
+
+- AI edit now supports notes without YAML frontmatter by materializing metadata from the heading and legacy blockquote.
+- Legacy combined metadata lines such as `难度：简单 ｜ 分类：数组 ｜ Hot 100：是` are parsed correctly.
+
 ## 0.1.0 — 2026-11-21
 
 - Initial release.

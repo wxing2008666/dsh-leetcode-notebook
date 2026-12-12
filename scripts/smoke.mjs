@@ -186,6 +186,27 @@ try {
   ok(titled.includes('title: "新标题"') && titled.includes('# 1. 新标题'), 'title edit updates frontmatter and heading');
   ok(titled.includes('source: "https://leetcode.cn/problems/two-sum/"') && titled.includes('new code'), 'title edit preserves unrelated content');
 
+  const legacy = [
+    '# 1. 两数之和',
+    '',
+    '> 难度：简单 ｜ 分类：数组 ｜ Hot 100：是',
+    '',
+    '## 题目描述',
+    '',
+    '旧描述',
+    '',
+    '## 解题方法',
+    '',
+    '### 方法一',
+    '',
+    '**思路**：待补充',
+    '',
+    '**复杂度分析**：待补充',
+  ].join('\n');
+  const migrated = applyEditOperations(legacy, [{ op: 'set_method_idea', method: 1, value: '用哈希表。' }], '补全思路');
+  ok(migrated.startsWith('---\n') && migrated.includes('tags: 数据结构与算法-leetcode'), 'legacy notes gain frontmatter');
+  ok(migrated.includes('categories:\n  - 数组') && migrated.includes('**思路**：用哈希表。'), 'legacy metadata and edit are preserved');
+
   let fullRejected = false;
   try {
     applyEditOperations('# x\n', [{ op: 'replace_whole_note', content: '# y\n' }], '优化一下');

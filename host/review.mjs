@@ -243,12 +243,17 @@ function parseMetaLines(body) {
   const lines = normalizeNewlines(body).split('\n').slice(0, 80);
   for (const line of lines) {
     const cleaned = line.replace(/^[>\s*-]+/, '').trim();
-    const category = /^(?:分类|题目分类|categories?|category)\s*[:：]\s*(.+)$/i.exec(cleaned);
-    if (category) result.categories = splitList(category[1]);
-    const difficulty = /^(?:难度|难易程度|difficulty)\s*[:：]\s*(.+)$/i.exec(cleaned);
-    if (difficulty) result.difficulty = difficulty[1];
-    const hot = /^(?:hot\s*100|是否\s*hot\s*100|hot100)\s*[:：]\s*(.+)$/i.exec(cleaned);
-    if (hot) result.hot100 = /^(是|true|yes|1|✓)$/i.test(hot[1].trim());
+    // A legacy note usually writes all three fields on one line:
+    // > 难度：简单 ｜ 分类：数组 ｜ Hot 100：是
+    for (const segment of cleaned.split(/[｜|]/)) {
+      const text = segment.trim();
+      const category = /^(?:分类|题目分类|categories?|category)\s*[:：]\s*(.+)$/i.exec(text);
+      if (category) result.categories = splitList(category[1]);
+      const difficulty = /^(?:难度|难易程度|difficulty)\s*[:：]\s*(.+)$/i.exec(text);
+      if (difficulty) result.difficulty = difficulty[1];
+      const hot = /^(?:hot\s*100|是否\s*hot\s*100|hot100)\s*[:：]\s*(.+)$/i.exec(text);
+      if (hot) result.hot100 = /^(是|true|yes|1|✓)$/i.test(hot[1].trim());
+    }
   }
   return result;
 }
@@ -783,10 +788,39 @@ function yamlString(value) {
   return JSON.stringify(String(value ?? ''));
 }
 
+/**
+ * Older notes, or notes copied from another tool, may have no YAML
+ * frontmatter and carry their metadata only in a blockquote or heading.
+ * Before patching a frontmatter field, materialize the metadata that the
+ * parser already found instead of rejecting the edit.
+ */
+function ensureFrontmatter(text) {
+  if (frontmatterSpan(text)) return text;
+  const note = parseNote(text, 'note.md');
+  const lines = ['---'];
+  if (note.id) lines.push(`id: ${yamlString(note.id)}`);
+  if (note.title) lines.push(`title: ${yamlString(note.title)}`);
+  if (note.slug) lines.push(`slug: ${yamlString(note.slug)}`);
+  lines.push(`difficulty: ${yamlString(note.difficulty || '未标注')}`);
+  if (note.categories.length > 0) {
+    lines.push('categories:');
+    for (const category of note.categories) lines.push(`  - ${category}`);
+  } else {
+    lines.push('categories: []');
+  }
+  lines.push('tags: 数据结构与算法-leetcode');
+  lines.push(`hot100: ${note.hot100 ? 'true' : 'false'}`);
+  lines.push(`updatedAt: ${yamlString(note.updatedAt || new Date().toISOString())}`);
+  if (note.source) lines.push(`source: ${yamlString(note.source)}`);
+  lines.push('---', '');
+  return `${lines.join('\n')}\n${text}`;
+}
+
 function replaceFrontmatterField(text, key, value) {
-  const span = frontmatterSpan(text);
+  const current = ensureFrontmatter(text);
+  const span = frontmatterSpan(current);
   if (!span) throw new Error('笔记缺少 frontmatter，无法修改字段');
-  const fm = text.slice(span.start, span.end);
+  const fm = current.slice(span.start, span.end);
   const pattern = new RegExp(`^${key}\\s*:.*$`, 'm');
   let next;
   if (pattern.test(fm)) {
@@ -794,19 +828,20 @@ function replaceFrontmatterField(text, key, value) {
   } else {
     next = `${fm.replace(/\s*$/, '')}\n${key}: ${value}`;
   }
-  return `${text.slice(0, span.start)}${next}${text.slice(span.end)}`;
+  return `${current.slice(0, span.start)}${next}${current.slice(span.end)}`;
 }
 
 function replaceFrontmatterList(text, key, values) {
-  const span = frontmatterSpan(text);
+  const current = ensureFrontmatter(text);
+  const span = frontmatterSpan(current);
   if (!span) throw new Error('笔记缺少 frontmatter，无法修改字段');
-  const fm = text.slice(span.start, span.end);
+  const fm = current.slice(span.start, span.end);
   const pattern = new RegExp(`^${key}\\s*:\\s*(?:\\n[ \\t]+-.*)*`, 'm');
   const block = [`${key}:`, ...values.map((value) => `  - ${value}`)].join('\n');
   let next;
   if (pattern.test(fm)) next = fm.replace(pattern, block);
   else next = `${fm.replace(/\s*$/, '')}\n${block}`;
-  return `${text.slice(0, span.start)}${next}${text.slice(span.end)}`;
+  return `${current.slice(0, span.start)}${next}${current.slice(span.end)}`;
 }
 
 function replaceQuoteField(text, label, value) {
@@ -911,7 +946,7 @@ export function applyEditOperations(content, operations, instruction = '') {
   if (!Array.isArray(operations) || operations.length === 0 || operations.length > 20) {
     throw new Error('AI 没有返回有效的局部修改操作');
   }
-  let text = normalizeNewlines(content);
+  let text = ensureFrontmatter(normalizeNewlines(stripBom(content)));
   for (const operation of operations) {
     if (!operation || !EDIT_OPS.has(operation.op)) throw new Error(`不支持的修改操作：${operation?.op || 'unknown'}`);
     switch (operation.op) {
