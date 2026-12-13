@@ -148,6 +148,9 @@ async function requestJson(url, options = {}) {
     /* handled below with a useful status and prefix */
   }
   if (!response.ok) {
+    if (response.status === 429) {
+      throw new Error('LeetCode 限流（HTTP 429）：请求太频繁，请等待 30–60 秒后再试，或改用单次“运行”。');
+    }
     const message =
       (payload && typeof payload.error === 'string' && payload.error) ||
       (payload && Array.isArray(payload.errors) && payload.errors.map((item) => item.message).join('; ')) ||
@@ -674,31 +677,19 @@ export async function judgeExamples({ slug, lang, code }) {
   if (cases.length === 0 && problem.sampleTestCase) cases.push(String(problem.sampleTestCase));
   if (cases.length === 0) throw new Error('这道题没有可用的示例用例');
 
-  for (let index = 0; index < cases.length; index += 1) {
-    const result = await runOfficial({ slug, lang, code, dataInput: cases[index] });
-    if (!result.passed) {
-      return {
-        ...result,
-        kind: 'examples',
-        passed: false,
-        statusMsg: `第 ${index + 1} 个示例未通过`,
-        totalCases: cases.length,
-        caseIndex: index + 1,
-      };
-    }
-  }
+  // LeetCode's own Run button sends all example cases in one
+  // interpret_solution request, with each case's parameters on separate lines.
+  const result = await runOfficial({
+    slug,
+    lang,
+    code,
+    dataInput: cases.join('\n'),
+  });
   return {
-    ok: true,
-    mode: 'official',
-    engine: 'official',
+    ...result,
     kind: 'examples',
-    passed: true,
-    statusMsg: '所有示例通过',
+    statusMsg: result.passed ? '所有示例通过' : '示例未全部通过',
     totalCases: cases.length,
-    caseIndex: cases.length,
-    output: [],
-    expected: [],
-    compare: '',
   };
 }
 

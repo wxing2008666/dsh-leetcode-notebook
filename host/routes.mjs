@@ -184,20 +184,6 @@ export function registerRoutes(ctx) {
     return json(await getProblem(slug));
   });
 
-  route('/judge-examples', ['POST'], async (request) => {
-    const body = await bodyOf(request);
-    const slug = typeof body.slug === 'string' ? body.slug : '';
-    const lang = typeof body.lang === 'string' ? body.lang : 'javascript';
-    const code = typeof body.code === 'string' ? body.code : '';
-    if (!/^[a-z0-9-]+$/.test(slug)) return fail('题目 slug 不合法', 400);
-    if (code.trim() === '') return fail('代码是空的', 400);
-    try {
-      return json(await judgeExamples({ slug, lang, code }));
-    } catch (error) {
-      return json({ ok: false, engine: 'official', kind: 'examples', error: error.message });
-    }
-  });
-
   route('/submit', ['POST'], async (request) => {
     const body = await bodyOf(request);
     const slug = typeof body.slug === 'string' ? body.slug : '';
@@ -228,7 +214,9 @@ export function registerRoutes(ctx) {
 
     if (useOfficial) {
       try {
-        return json(await runOfficial({ slug, lang, code, dataInput }));
+        // Match LeetCode's Run button: send all public examples in one
+        // interpret_solution request instead of running only the selected case.
+        return json(await judgeExamples({ slug, lang, code }));
       } catch (error) {
         return json({
           ok: false,

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.19 — 2026-12-12
+
+- The main **Run** action now sends all public examples in one `interpret_solution` request, matching LeetCode's own Run button.
+- The redundant **Judge examples** button was removed; the toolbar now has only **Run** and **Submit**.
+
+## 0.1.18 — 2026-12-12
+
+- Judge examples spaces requests between cases and reports LeetCode HTTP 429 as a clear rate-limit message instead of a generic failure.
+
 ## 0.1.17 — 2026-12-12
 
 - Add **Judge examples**: runs every public example through LeetCode's `interpret_solution` without creating a submission record.
