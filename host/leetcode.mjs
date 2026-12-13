@@ -13,6 +13,7 @@ const DETAIL_TTL = 30 * 60 * 1000;
 const HOT100_TTL = 60 * 60 * 1000;
 const REQUEST_TIMEOUT = 25_000;
 const RUN_POLL_LIMIT = 45;
+const SUBMIT_POLL_LIMIT = 70;
 const RUN_POLL_INTERVAL = 700;
 
 const DIFFICULTY_ZH = { Easy: '简单', Medium: '中等', Hard: '困难', EASY: '简单', MEDIUM: '中等', HARD: '困难' };
@@ -648,6 +649,90 @@ export async function runOfficial({ slug, lang, code, dataInput }) {
     await new Promise((resolve) => setTimeout(resolve, RUN_POLL_INTERVAL));
   }
   throw new Error('判题结果还没有返回，请稍后在 LeetCode 提交记录中查看');
+}
+
+/**
+ * Submit the solution to the full LeetCode judge. Unlike `interpret_solution`
+ * (the page's Run button, which checks only the supplied case), this evaluates
+ * all test cases and creates a normal submission record.
+ */
+export async function submitOfficial({ slug, lang, code }) {
+  const auth = currentAuth();
+  if (!hasAuth()) throw new Error('还没有配置 LeetCode 登录 Cookie');
+  if (typeof code !== 'string' || code.trim() === '') throw new Error('代码是空的');
+  const problem = await getProblem(slug);
+  const submitted = await requestJson(`https://${auth.site}/problems/${slug}/submit/`, {
+    method: 'POST',
+    headers: {
+      ...headersFor(auth.site, auth),
+      referer: `https://${auth.site}/problems/${slug}/`,
+      'x-csrftoken': auth.csrf,
+    },
+    body: JSON.stringify({
+      lang,
+      question_id: problem.questionId,
+      typed_code: code,
+    }),
+  });
+  if (submitted.error) throw new Error(String(submitted.error));
+  const submissionId = submitted.submission_id || submitted.interpret_id;
+  if (!submissionId) throw new Error('LeetCode 没有返回提交 ID');
+
+  for (let attempt = 0; attempt < SUBMIT_POLL_LIMIT; attempt += 1) {
+    const check = await requestJson(`https://${auth.site}/submissions/detail/${submissionId}/check/`, {
+      method: 'GET',
+      headers: headersFor(auth.site, auth, false),
+    });
+    const state = check.state || 'UNKNOWN';
+    if (state === 'SUCCESS') {
+      const statusCode = Number(check.status_code || 0);
+      const totalCorrect = Number(check.total_correct);
+      const totalTestcases = Number(check.total_testcases);
+      const countsPass =
+        Number.isFinite(totalCorrect) && Number.isFinite(totalTestcases)
+          ? totalCorrect === totalTestcases
+          : true;
+      const passed = statusCode === 10 && countsPass;
+      return {
+        ok: true,
+        mode: 'official',
+        engine: 'official',
+        kind: 'submit',
+        passed,
+        statusCode,
+        statusMsg: check.status_msg || (passed ? '通过' : '未通过'),
+        output: normalizeArrays(check.code_output || check.code_answer),
+        expected: normalizeArrays(check.expected_output || check.expected_code_answer),
+        compare: '',
+        runtime: check.status_runtime || check.runtime || null,
+        memory: formatMemory(check.status_memory || check.memory),
+        compileError: check.full_compile_error || check.compile_error || null,
+        runtimeError: check.runtime_error || check.runtime_error_message || null,
+        totalCorrect: check.total_correct ?? null,
+        totalTestcases: check.total_testcases ?? null,
+        submissionId: String(submissionId),
+      };
+    }
+    if (state !== 'PENDING' && state !== 'STARTED') {
+      return {
+        ok: true,
+        mode: 'official',
+        engine: 'official',
+        kind: 'submit',
+        passed: false,
+        statusCode: Number(check.status_code || 0) || null,
+        statusMsg: check.status_msg || state,
+        output: normalizeArrays(check.code_output || check.code_answer),
+        expected: normalizeArrays(check.expected_output || check.expected_code_answer),
+        compare: '',
+        compileError: check.full_compile_error || check.compile_error || null,
+        runtimeError: check.runtime_error || null,
+        submissionId: String(submissionId),
+      };
+    }
+    await new Promise((resolve) => setTimeout(resolve, RUN_POLL_INTERVAL));
+  }
+  throw new Error('提交判题结果还没有返回，请稍后在 LeetCode 提交记录中查看');
 }
 
 export { describeError };

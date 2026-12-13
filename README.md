@@ -75,7 +75,8 @@ Hot 100 本身只有 100 道题，因此“Hot 100 + 数学 + 困难”可能确
 | 模式 | 是否需要登录 | 说明 |
 | --- | --- | --- |
 | 本地运行 | 否 | 只执行代码并显示返回值，**不判对错**；支持 JavaScript / Python3。 |
-| 官方判题 | 是 | 调用 LeetCode 的 `interpret_solution` 接口，返回官方判题结果。 |
+| 官方运行 | 是 | 调用 LeetCode 的 `interpret_solution` 接口，只验证当前测试用例，**不代表整题通过**。 |
+| 官方提交 | 是 | 调用 LeetCode 的 `submit` 接口，跑完整测试集，返回真实通过/未通过。 |
 
 本地运行会在临时目录启动一个短生命周期子进程，设置超时；不会在 DSH 主进程里直接执行用户代码。
 
@@ -197,7 +198,7 @@ var twoSum = function(nums, target) {
 ### 隐私与边界
 
 - 题目列表和题目内容从 LeetCode 实时读取，需要能访问对应站点。
-- 官方判题会把代码和测试用例发送给 LeetCode，和你在网页上提交的行为一致。
+- 官方运行只测试当前用例；**提交判题**才会把代码发送给 LeetCode 完整测试集，并生成正式提交记录。
 - AI 答疑会把当前笔记和问题发送给 DSH 配置的模型提供方。
 - 本地运行不是安全沙箱：它执行的是你自己写的代码。插件用子进程 + 超时降低风险，但不应运行不可信代码。
 - 笔记是普通文件；删除操作会直接删除磁盘文件，没有回收站。
@@ -207,7 +208,7 @@ var twoSum = function(nums, target) {
 - leetcode.cn 的接口可能变化；若题目列表或判题失败，请先确认站点可访问。
 - 本地运行只支持 JavaScript / Python3，且不判断答案正确性。
 - 交互题、设计题等没有普通入口函数的题目，本地运行会拒绝，请用官方判题。
-- 官方判题的 `interpret_solution` 接口依赖登录态，未在本仓库 CI 中使用真实账号测试。
+- 官方运行/提交依赖登录态，未在本仓库 CI 中使用真实账号测试。
 - 页面 UI 的浏览器端到端测试需要 DSH 的已认证页面；本仓库的 CI 只做语法、Host 单元测试和打包检查。
 
 ### 开发
@@ -286,7 +287,8 @@ Requires DSH 0.2.x and Node.js 22+.
 | Mode | Login | Notes |
 | --- | --- | --- |
 | Local | No | Executes code and prints the return value; **does not judge correctness**. JavaScript / Python3 only. |
-| Official | Yes | Calls LeetCode's `interpret_solution` endpoint with the optional cookie. |
+| Official run | Yes | Calls LeetCode's `interpret_solution`; checks only the current case, not the whole problem. |
+| Official submit | Yes | Calls LeetCode's full `submit` judge and reports the real result. |
 
 The cookie is stored locally at `~/.dsh/dsh-leetcode-notebook/config.json`; the page never receives its value. Review notes live in the folder you choose (default `~/LeetCode-Notes`). The AI coach sends the selected note and your question to the provider configured for DSH's default model.
 

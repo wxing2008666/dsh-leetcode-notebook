@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.15 — 2026-12-12
+
+- Add a separate **Submit** action that sends the code to LeetCode's full judge and reports wrong answers across all tests.
+- The existing **Run** action is explicitly a current-test-case check and now shows that limitation in its result.
+
 ## 0.1.14 — 2026-12-12
 
 - Official judging now treats `compare_result` and `total_correct` as authoritative, so a wrong answer with `status_code=10` is reported as failed.

@@ -84,6 +84,23 @@ globalThis.fetch = async (url, options = {}) => {
     const id = globalThis.__wrongOfficialRun ? 'run-wrong' : 'run-1';
     return new Response(JSON.stringify({ interpret_id: id }), { status: 200, headers: { 'content-type': 'application/json' } });
   }
+  if (text.includes('/problems/two-sum/submit/')) {
+    return new Response(JSON.stringify({ submission_id: 'submit-1' }), { status: 200, headers: { 'content-type': 'application/json' } });
+  }
+  if (text.includes('/submissions/detail/submit-1/check/')) {
+    return new Response(
+      JSON.stringify({
+        state: 'SUCCESS',
+        status_code: 11,
+        status_msg: '解答错误',
+        total_correct: 1,
+        total_testcases: 5,
+        full_compile_error: null,
+        runtime_error: null,
+      }),
+      { status: 200, headers: { 'content-type': 'application/json' } },
+    );
+  }
   if (text.includes('/submissions/detail/run-wrong/check/')) {
     return new Response(
       JSON.stringify({
@@ -129,7 +146,7 @@ const ok = (condition, message) => {
 };
 
 try {
-  const { runOfficial } = await import('../host/leetcode.mjs');
+  const { runOfficial, submitOfficial } = await import('../host/leetcode.mjs');
   const result = await runOfficial({
     slug: 'two-sum',
     lang: 'javascript',
@@ -150,6 +167,13 @@ try {
   });
   ok(wrong.passed === false && wrong.compare === '0', 'failed compare_result overrides status_code 10');
   delete globalThis.__wrongOfficialRun;
+
+  const submitted = await submitOfficial({
+    slug: 'two-sum',
+    lang: 'javascript',
+    code: 'var twoSum = function(nums, target) { return [0]; };',
+  });
+  ok(submitted.kind === 'submit' && submitted.passed === false && submitted.totalCorrect === 1, 'full submit reports a wrong answer');
 
   console.log(`official smoke: ${checks} checks passed`);
 } finally {

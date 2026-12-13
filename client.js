@@ -85,6 +85,10 @@ window.__ModuleLoader__.load({
   selectProblemHint: "左侧选择题目；支持全部题库和 Hot 100。",
   run: "运行",
   running: "运行中…",
+  submit: "提交判题",
+  submitting: "提交中…",
+  submitRun: "提交判题",
+  sampleOnlyHint: "仅验证当前测试用例；整题请点“提交判题”。",
   reset: "重置代码",
   resetTemplate: "重置为模板",
   testCase: "测试用例",
@@ -305,6 +309,10 @@ window.__ModuleLoader__.load({
   selectProblemHint: "Choose a problem on the left. The full bank and Hot 100 are available.",
   run: "Run",
   running: "Running…",
+  submit: "Submit",
+  submitting: "Submitting…",
+  submitRun: "Submit",
+  sampleOnlyHint: "Only the current test case is checked; use Submit for the full judge.",
   reset: "Reset code",
   resetTemplate: "Reset to template",
   testCase: "Test case",
@@ -1578,7 +1586,15 @@ window.__ModuleLoader__.load({
               onClick: () => run({ dataInput, engine }),
               disabled: running,
               icon: running ? h(Spinner) : h(PlayIcon),
-            }, running ? i18n.t('running') : i18n.t('run')),
+            }, running ? (runKind === 'submit' ? i18n.t('submitting') : i18n.t('running')) : i18n.t('run')),
+            settings.hasAuth
+              ? h(Btn, {
+                  variant: 'default',
+                  onClick: submit,
+                  disabled: running,
+                  title: i18n.t('sampleOnlyHint'),
+                }, running && runKind === 'submit' ? i18n.t('submitting') : i18n.t('submit'))
+              : null,
             h('span', { className: 'ln-runbar-spacer' }),
             h(
               Btn,
@@ -1621,12 +1637,15 @@ window.__ModuleLoader__.load({
           { className: 'ln-result-head' },
           h('span', { className: result.ok ? (status ? 'ln-success' : 'ln-fail') : 'ln-fail' }, result.ok ? (result.passed === true ? '✓ ' : result.passed === false ? '✕ ' : '• ') : '! '),
           h('span', { className: result.ok && status ? 'ln-success' : 'ln-fail' }, label),
-          result.engine ? h('span', { className: 'ln-list-tag' }, result.engine === 'official' ? i18n.t('officialRun') : i18n.t('localRun')) : null,
+          result.engine ? h('span', { className: 'ln-list-tag' }, result.kind === 'submit' ? i18n.t('submitRun') : result.engine === 'official' ? i18n.t('officialRun') : i18n.t('localRun')) : null,
           result.statusCode !== undefined && result.statusCode !== null ? h('span', { className: 'ln-hint' }, `status_code=${result.statusCode}`) : null,
           result.durationMs ? h('span', { className: 'ln-hint' }, `${result.durationMs} ms`) : null,
           result.runtime ? h('span', { className: 'ln-hint' }, `${i18n.t('runtime')} ${result.runtime}`) : null,
           result.memory ? h('span', { className: 'ln-hint' }, `${i18n.t('memory')} ${result.memory}`) : null,
         ),
+        result.engine === 'official' && result.kind !== 'submit'
+          ? h('div', { className: 'ln-hint', style: { marginTop: '6px' } }, i18n.t('sampleOnlyHint'))
+          : null,
         result.error ? h('div', { className: 'ln-error' }, result.error) : null,
         result.compileError ? h('div', null, h('div', { className: 'ln-result-label' }, i18n.t('compileError')), h('pre', { className: 'ln-error' }, result.compileError)) : null,
         result.runtimeError ? h('div', null, h('div', { className: 'ln-result-label' }, i18n.t('runtimeError')), h('pre', { className: 'ln-error' }, result.runtimeError)) : null,
@@ -1805,6 +1824,7 @@ window.__ModuleLoader__.load({
       const [result, setResult] = useState(null);
       const [lastRun, setLastRun] = useState(null);
       const [running, setRunning] = useState(false);
+      const [runKind, setRunKind] = useState('run');
       const [addOpen, setAddOpen] = useState(false);
       const [showHints, setShowHints] = useState(false);
       const [reloadKey, setReloadKey] = useState(0);
@@ -1848,6 +1868,7 @@ window.__ModuleLoader__.load({
           if (!detail || running) return;
           const dataInput = override && typeof override.dataInput === 'string' ? override.dataInput : '';
           const selectedEngine = override && override.engine ? override.engine : engine;
+          setRunKind('run');
           setRunning(true);
           setResult(null);
           try {
@@ -1873,6 +1894,27 @@ window.__ModuleLoader__.load({
         },
         [detail, running, engine, lang, code],
       );
+
+      const submit = useCallback(async () => {
+        if (!detail || running) return;
+        setRunKind('submit');
+        setRunning(true);
+        setResult(null);
+        try {
+          const payload = await api('/submit', {
+            method: 'POST',
+            body: { slug: detail.slug, lang, code },
+          });
+          setResult(payload);
+          setLastRun(payload);
+        } catch (err) {
+          const payload = err.payload || { ok: false, engine: 'official', kind: 'submit', error: err.message };
+          setResult(payload);
+          setLastRun(payload);
+        } finally {
+          setRunning(false);
+        }
+      }, [detail, running, lang, code]);
 
       const changeLang = (nextLang) => {
         setLang(nextLang);
