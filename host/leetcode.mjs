@@ -596,7 +596,20 @@ export async function runOfficial({ slug, lang, code, dataInput }) {
       const codeAnswer = normalizeArrays(check.code_answer);
       const expected = normalizeArrays(check.expected_code_answer);
       const compare = typeof check.compare_result === 'string' ? check.compare_result : '';
-      const passed = statusCode === 10;
+      const totalCorrect = Number(check.total_correct);
+      const totalTestcases = Number(check.total_testcases);
+      const countsPass =
+        Number.isFinite(totalCorrect) && Number.isFinite(totalTestcases)
+          ? totalCorrect === totalTestcases
+          : true;
+      // status_code 10 is "Accepted" in some LeetCode responses even when the
+      // compare_result contains a failed case. Treat the per-case result as
+      // authoritative; otherwise a wrong answer can appear as passed.
+      const passed =
+        statusCode === 10 &&
+        check.run_success !== false &&
+        !compare.includes('0') &&
+        countsPass;
       return {
         ok: true,
         mode: 'official',

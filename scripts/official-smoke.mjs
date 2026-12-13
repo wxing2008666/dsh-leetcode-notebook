@@ -81,7 +81,26 @@ globalThis.fetch = async (url, options = {}) => {
     );
   }
   if (text.includes('/interpret_solution/')) {
-    return new Response(JSON.stringify({ interpret_id: 'run-1' }), { status: 200, headers: { 'content-type': 'application/json' } });
+    const id = globalThis.__wrongOfficialRun ? 'run-wrong' : 'run-1';
+    return new Response(JSON.stringify({ interpret_id: id }), { status: 200, headers: { 'content-type': 'application/json' } });
+  }
+  if (text.includes('/submissions/detail/run-wrong/check/')) {
+    return new Response(
+      JSON.stringify({
+        state: 'SUCCESS',
+        status_code: 10,
+        status_msg: 'Accepted',
+        code_answer: ['[0]'],
+        expected_code_answer: ['[0,1]'],
+        compare_result: '0',
+        run_success: false,
+        status_runtime: '0 ms',
+        status_memory: 0,
+        total_correct: 0,
+        total_testcases: 1,
+      }),
+      { status: 200, headers: { 'content-type': 'application/json' } },
+    );
   }
   if (text.includes('/submissions/detail/run-1/check/')) {
     return new Response(
@@ -121,6 +140,17 @@ try {
   ok(result.passed === true && result.statusCode === 10, 'accepted status is parsed');
   ok(result.output[0] === '[0,1]' && result.expected[0] === '[0,1]', 'answers are parsed');
   ok(result.runtime === '2 ms' && result.memory === '10.0 MB', 'runtime and memory are parsed');
+
+  globalThis.__wrongOfficialRun = true;
+  const wrong = await runOfficial({
+    slug: 'two-sum',
+    lang: 'javascript',
+    code: 'var twoSum = function(nums, target) { return [0]; };',
+    dataInput: '[2,7,11,15]\n9',
+  });
+  ok(wrong.passed === false && wrong.compare === '0', 'failed compare_result overrides status_code 10');
+  delete globalThis.__wrongOfficialRun;
+
   console.log(`official smoke: ${checks} checks passed`);
 } finally {
   globalThis.fetch = originalFetch;

@@ -1,6 +1,6 @@
 {
   "name": "dsh-leetcode-notebook",
-  "version": "0.1.13",
+  "version": "0.1.14",
   "description": "LeetCode practice bench and Markdown review notebook for DeepSeek Harness. Fetch the full problem bank or Hot 100, run code, and keep editable notes in a folder you own.",
   "type": "module",
   "main": "index.js",

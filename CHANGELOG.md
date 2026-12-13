@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.14 — 2026-12-12
+
+- Official judging now treats `compare_result` and `total_correct` as authoritative, so a wrong answer with `status_code=10` is reported as failed.
+
 ## 0.1.13 — 2026-12-12
 
 - Category values such as `数据结构与算法-二叉树` are reduced to `二叉树`; the redundant `数据结构与算法` prefix is removed.
