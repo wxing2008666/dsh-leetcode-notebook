@@ -146,7 +146,7 @@ const ok = (condition, message) => {
 };
 
 try {
-  const { runOfficial, submitOfficial } = await import('../host/leetcode.mjs');
+  const { runOfficial, submitOfficial, judgeExamples } = await import('../host/leetcode.mjs');
   const result = await runOfficial({
     slug: 'two-sum',
     lang: 'javascript',
@@ -174,6 +174,13 @@ try {
     code: 'var twoSum = function(nums, target) { return [0]; };',
   });
   ok(submitted.kind === 'submit' && submitted.passed === false && submitted.totalCorrect === 1, 'full submit reports a wrong answer');
+
+  const examples = await judgeExamples({
+    slug: 'two-sum',
+    lang: 'javascript',
+    code: 'var twoSum = function(nums, target) { return [0,1]; };',
+  });
+  ok(examples.kind === 'examples' && examples.passed === true && examples.totalCases === 1, 'example judging does not create a submission');
 
   console.log(`official smoke: ${checks} checks passed`);
 } finally {

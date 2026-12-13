@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.17 — 2026-12-12
+
+- Add **Judge examples**: runs every public example through LeetCode's `interpret_solution` without creating a submission record.
+- Full hidden-test judging remains available through **Submit** and creates a normal LeetCode submission.
+
 ## 0.1.16 — 2026-12-12
 
 - Fix the Practice page blank screen caused by the Submit button referencing a callback that was not passed into the code panel.

@@ -656,6 +656,52 @@ export async function runOfficial({ slug, lang, code, dataInput }) {
  * (the page's Run button, which checks only the supplied case), this evaluates
  * all test cases and creates a normal submission record.
  */
+/**
+ * Run every public example through interpret_solution. This does not create a
+ * LeetCode submission record, but it also cannot see hidden test cases.
+ */
+export async function judgeExamples({ slug, lang, code }) {
+  const problem = await getProblem(slug);
+  const raw = String(problem.exampleTestcases || problem.sampleTestCase || '');
+  const lines = raw.replace(/\r\n?/g, '\n').split('\n');
+  while (lines.length > 0 && lines[lines.length - 1] === '') lines.pop();
+  const paramCount = Math.max(1, Array.isArray(problem.metaData?.params) ? problem.metaData.params.length : 1);
+  const cases = [];
+  for (let index = 0; index < lines.length; index += paramCount) {
+    const chunk = lines.slice(index, index + paramCount);
+    if (chunk.length > 0) cases.push(chunk.join('\n'));
+  }
+  if (cases.length === 0 && problem.sampleTestCase) cases.push(String(problem.sampleTestCase));
+  if (cases.length === 0) throw new Error('这道题没有可用的示例用例');
+
+  for (let index = 0; index < cases.length; index += 1) {
+    const result = await runOfficial({ slug, lang, code, dataInput: cases[index] });
+    if (!result.passed) {
+      return {
+        ...result,
+        kind: 'examples',
+        passed: false,
+        statusMsg: `第 ${index + 1} 个示例未通过`,
+        totalCases: cases.length,
+        caseIndex: index + 1,
+      };
+    }
+  }
+  return {
+    ok: true,
+    mode: 'official',
+    engine: 'official',
+    kind: 'examples',
+    passed: true,
+    statusMsg: '所有示例通过',
+    totalCases: cases.length,
+    caseIndex: cases.length,
+    output: [],
+    expected: [],
+    compare: '',
+  };
+}
+
 export async function submitOfficial({ slug, lang, code }) {
   const auth = currentAuth();
   if (!hasAuth()) throw new Error('还没有配置 LeetCode 登录 Cookie');

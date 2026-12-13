@@ -88,7 +88,11 @@ window.__ModuleLoader__.load({
   submit: "提交判题",
   submitting: "提交中…",
   submitRun: "提交判题",
+  judgeExamples: "全例判题",
+  judgingExamples: "判题中…",
+  examplesRun: "全例判题",
   sampleOnlyHint: "仅验证当前测试用例；整题请点“提交判题”。",
+  examplesHint: "跑完全部公开示例，不生成 LeetCode 提交记录；隐藏用例仍需“提交判题”。",
   reset: "重置代码",
   resetTemplate: "重置为模板",
   testCase: "测试用例",
@@ -312,7 +316,11 @@ window.__ModuleLoader__.load({
   submit: "Submit",
   submitting: "Submitting…",
   submitRun: "Submit",
+  judgeExamples: "Judge examples",
+  judgingExamples: "Judging…",
+  examplesRun: "Examples",
   sampleOnlyHint: "Only the current test case is checked; use Submit for the full judge.",
+  examplesHint: "Runs every public example without creating a submission record; hidden tests still need Submit.",
   reset: "Reset code",
   resetTemplate: "Reset to template",
   testCase: "Test case",
@@ -1388,7 +1396,7 @@ window.__ModuleLoader__.load({
     }
 
     function CodePanel(props) {
-      const { i18n, detail, lang, setLang, code, setCode, result, running, runKind, engine, setEngine, run, submit, addOpen, setAddOpen, canAdd, settings, toast } = props;
+      const { i18n, detail, lang, setLang, code, setCode, result, running, runKind, engine, setEngine, run, submit, judgeExamples, addOpen, setAddOpen, canAdd, settings, toast } = props;
       const [cases, setCases] = useState(['']);
       const [caseIndex, setCaseIndex] = useState(0);
       const [dataInput, setDataInput] = useState('');
@@ -1590,6 +1598,14 @@ window.__ModuleLoader__.load({
             settings.hasAuth
               ? h(Btn, {
                   variant: 'default',
+                  onClick: judgeExamples,
+                  disabled: running,
+                  title: i18n.t('examplesHint'),
+                }, running && runKind === 'examples' ? i18n.t('judgingExamples') : i18n.t('judgeExamples'))
+              : null,
+            settings.hasAuth
+              ? h(Btn, {
+                  variant: 'default',
                   onClick: submit,
                   disabled: running,
                   title: i18n.t('sampleOnlyHint'),
@@ -1637,15 +1653,17 @@ window.__ModuleLoader__.load({
           { className: 'ln-result-head' },
           h('span', { className: result.ok ? (status ? 'ln-success' : 'ln-fail') : 'ln-fail' }, result.ok ? (result.passed === true ? '✓ ' : result.passed === false ? '✕ ' : '• ') : '! '),
           h('span', { className: result.ok && status ? 'ln-success' : 'ln-fail' }, label),
-          result.engine ? h('span', { className: 'ln-list-tag' }, result.kind === 'submit' ? i18n.t('submitRun') : result.engine === 'official' ? i18n.t('officialRun') : i18n.t('localRun')) : null,
+          result.engine ? h('span', { className: 'ln-list-tag' }, result.kind === 'submit' ? i18n.t('submitRun') : result.kind === 'examples' ? i18n.t('examplesRun') : result.engine === 'official' ? i18n.t('officialRun') : i18n.t('localRun')) : null,
           result.statusCode !== undefined && result.statusCode !== null ? h('span', { className: 'ln-hint' }, `status_code=${result.statusCode}`) : null,
           result.durationMs ? h('span', { className: 'ln-hint' }, `${result.durationMs} ms`) : null,
           result.runtime ? h('span', { className: 'ln-hint' }, `${i18n.t('runtime')} ${result.runtime}`) : null,
           result.memory ? h('span', { className: 'ln-hint' }, `${i18n.t('memory')} ${result.memory}`) : null,
         ),
-        result.engine === 'official' && result.kind !== 'submit'
-          ? h('div', { className: 'ln-hint', style: { marginTop: '6px' } }, i18n.t('sampleOnlyHint'))
-          : null,
+        result.kind === 'examples'
+          ? h('div', { className: 'ln-hint', style: { marginTop: '6px' } }, i18n.t('examplesHint'))
+          : result.engine === 'official' && result.kind !== 'submit'
+            ? h('div', { className: 'ln-hint', style: { marginTop: '6px' } }, i18n.t('sampleOnlyHint'))
+            : null,
         result.error ? h('div', { className: 'ln-error' }, result.error) : null,
         result.compileError ? h('div', null, h('div', { className: 'ln-result-label' }, i18n.t('compileError')), h('pre', { className: 'ln-error' }, result.compileError)) : null,
         result.runtimeError ? h('div', null, h('div', { className: 'ln-result-label' }, i18n.t('runtimeError')), h('pre', { className: 'ln-error' }, result.runtimeError)) : null,
@@ -1916,6 +1934,27 @@ window.__ModuleLoader__.load({
         }
       }, [detail, running, lang, code]);
 
+      const judgeExamples = useCallback(async () => {
+        if (!detail || running) return;
+        setRunKind('examples');
+        setRunning(true);
+        setResult(null);
+        try {
+          const payload = await api('/judge-examples', {
+            method: 'POST',
+            body: { slug: detail.slug, lang, code },
+          });
+          setResult(payload);
+          setLastRun(payload);
+        } catch (err) {
+          const payload = err.payload || { ok: false, engine: 'official', kind: 'examples', error: err.message };
+          setResult(payload);
+          setLastRun(payload);
+        } finally {
+          setRunning(false);
+        }
+      }, [detail, running, lang, code]);
+
       const changeLang = (nextLang) => {
         setLang(nextLang);
         setPreferredLang(nextLang);
@@ -2023,6 +2062,7 @@ window.__ModuleLoader__.load({
           setEngine,
           run,
           submit,
+          judgeExamples,
           addOpen,
           setAddOpen,
           canAdd,
