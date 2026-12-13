@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.16 — 2026-12-12
+
+- Fix the Practice page blank screen caused by the Submit button referencing a callback that was not passed into the code panel.
+
 ## 0.1.15 — 2026-12-12
 
 - Add a separate **Submit** action that sends the code to LeetCode's full judge and reports wrong answers across all tests.

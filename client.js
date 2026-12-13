@@ -1388,7 +1388,7 @@ window.__ModuleLoader__.load({
     }
 
     function CodePanel(props) {
-      const { i18n, detail, lang, setLang, code, setCode, result, running, engine, setEngine, run, addOpen, setAddOpen, canAdd, settings, toast } = props;
+      const { i18n, detail, lang, setLang, code, setCode, result, running, runKind, engine, setEngine, run, submit, addOpen, setAddOpen, canAdd, settings, toast } = props;
       const [cases, setCases] = useState(['']);
       const [caseIndex, setCaseIndex] = useState(0);
       const [dataInput, setDataInput] = useState('');
@@ -2018,9 +2018,11 @@ window.__ModuleLoader__.load({
           setCode: changeCode,
           result,
           running,
+          runKind,
           engine,
           setEngine,
           run,
+          submit,
           addOpen,
           setAddOpen,
           canAdd,
